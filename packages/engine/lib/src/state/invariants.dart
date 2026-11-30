@@ -38,6 +38,17 @@ List<String> invariantViolations(WorldState world) {
         '${fixed[company.id.index].toDecimalString()}',
       );
     }
+    var ip = Money.zero;
+    for (final software in world.software) {
+      if (software.company == company.id) ip += software.ipBook;
+    }
+    if (company.accounts[AccountKind.intangibles] != ip) {
+      violations.add(
+        'company ${company.id.index}: intangibles account '
+        '${company.accounts[AccountKind.intangibles].toDecimalString()} '
+        'differs from the book value of its IP ${ip.toDecimalString()}',
+      );
+    }
     var stockValue = Money.zero;
     for (final store in world.stores.where((s) => s.company == company.id)) {
       final where = 'store ${store.id.index}';

@@ -84,7 +84,9 @@ independents and rival producers, `TenderBidPage`, and `ContractPage` in the
 owner's layout A: terms, a chain's request, asking a new price, breaking),
 [software.dart](../app/lib/src/screens/software.dart) (`SoftwareSection` on
 the holding, `StartSoftwarePage`, and a software company's page in the
-owner's layout B: `SoftwarePage` with its four figures and `RaceChart`, then
+owner's layout C of 2026-11-29 with layout B's IP register: `SoftwarePage`
+with its stage, the four figures it is judged on, the next stage's tests,
+the IP register and `RaceChart`, then
 `SoftwareProductPage`, `SoftwarePeoplePage`, `SoftwareCustomersPage`,
 `SoftwareMarketPage`, `SoftwareFundingPage`),
 [guide.dart](../app/lib/src/screens/guide.dart) (`HowToPlayScreen`).

@@ -10,6 +10,7 @@ final class BalanceSheet {
     required this.inventories,
     required this.receivables,
     required this.fixedAssets,
+    this.intangibles = Money.zero,
     required this.goodwill,
     required this.shareholdings,
     required this.payables,
@@ -21,6 +22,7 @@ final class BalanceSheet {
       inventories = accounts[AccountKind.inventory],
       receivables = accounts[AccountKind.receivables],
       fixedAssets = accounts[AccountKind.fixedAssets],
+      intangibles = accounts[AccountKind.intangibles],
       goodwill = accounts[AccountKind.businessAssets],
       shareholdings = accounts[AccountKind.investments],
       payables = -accounts[AccountKind.payables],
@@ -37,6 +39,9 @@ final class BalanceSheet {
   /// Shop fittings and plants at cost less depreciation.
   final Money fixedAssets;
 
+  /// Intellectual property: what building it cost, less amortisation.
+  final Money intangibles;
+
   /// What it paid for shops and chains bought beyond their stock and
   /// fittings.
   final Money goodwill;
@@ -49,7 +54,13 @@ final class BalanceSheet {
   final Money loans;
 
   Money get assets =>
-      cash + inventories + receivables + fixedAssets + goodwill + shareholdings;
+      cash +
+      inventories +
+      receivables +
+      fixedAssets +
+      intangibles +
+      goodwill +
+      shareholdings;
 
   Money get liabilities => payables + loans;
 

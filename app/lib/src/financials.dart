@@ -21,6 +21,7 @@ final class Results {
     required this.oneOffs,
     required this.capital,
     this.ownGoods = Money.zero,
+    this.capitalised = Money.zero,
   });
 
   /// The least time over which a return means anything.
@@ -47,10 +48,15 @@ final class Results {
   final Money premises;
   final Money marketing;
   final Money research;
+
+  /// What building intellectual property cost, carried onto the books:
+  /// own work capitalised, set against the year's staff costs.
+  final Money capitalised;
   final Money interest;
 
-  /// The depreciation of fittings and plants, and fitting out spent
-  /// outright in saves from before the books carried fixed assets.
+  /// The depreciation of fittings and plants, the amortisation of
+  /// intellectual property, and fitting out spent outright in saves from
+  /// before the books carried fixed assets.
   final Money works;
 
   /// The corporate tax billed in these months: on the year before.
@@ -66,7 +72,8 @@ final class Results {
   Money get gross => sales + ownGoods - goods - spoiled;
 
   /// What trading earned, before interest, works, tax and one-offs.
-  Money get operating => gross - staff - premises - marketing - research;
+  Money get operating =>
+      gross - staff - premises - marketing - research + capitalised;
   Money get net => operating - interest - works - tax + oneOffs;
 
   Fx? get grossMargin => shareOfSales(gross);
@@ -154,12 +161,13 @@ final class Financials {
   Money get capital => _tiedUp(fitOut, balances);
 
   /// What is owned less what is owed, at book value, fittings and plants at
-  /// cost less depreciation.
+  /// cost less depreciation, intellectual property less amortisation.
   Money get netAssets =>
       balance(AccountKind.cash) +
       balance(AccountKind.inventory) +
       balance(AccountKind.receivables) +
       balance(AccountKind.fixedAssets) +
+      balance(AccountKind.intangibles) +
       balance(AccountKind.businessAssets) +
       balance(AccountKind.investments) +
       balance(AccountKind.payables) +
@@ -175,6 +183,7 @@ final class Financials {
 Money _tiedUp(Money fitOut, List<Money> balances) =>
     fitOut +
     balances[AccountKind.fixedAssets.index] +
+    balances[AccountKind.intangibles.index] +
     balances[AccountKind.reserves.index] +
     balances[AccountKind.businessAssets.index] +
     balances[AccountKind.inventory.index] +
@@ -261,6 +270,7 @@ List<_Month> _history(SimulationController game, CompanyView company) {
     capital -=
         report.flow(AccountKind.openingCosts) +
         report.flow(AccountKind.fixedAssets) +
+        report.flow(AccountKind.intangibles) +
         report.flow(AccountKind.businessAssets) +
         report.flow(AccountKind.inventory) +
         report.flow(AccountKind.receivables) +
@@ -310,6 +320,7 @@ Results _over(
   var premises = Money.zero;
   var marketing = Money.zero;
   var research = Money.zero;
+  var capitalised = Money.zero;
   var interest = Money.zero;
   var works = Money.zero;
   var tax = Money.zero;
@@ -330,10 +341,12 @@ Results _over(
           report.flow(AccountKind.rent) + report.flow(AccountKind.overheads);
       marketing += report.flow(AccountKind.marketing);
       research += report.flow(AccountKind.research);
+      capitalised -= report.flow(AccountKind.capitalised);
       interest += report.flow(AccountKind.interest);
       works +=
           report.flow(AccountKind.openingCosts) +
-          report.flow(AccountKind.depreciation);
+          report.flow(AccountKind.depreciation) +
+          report.flow(AccountKind.amortisation);
       tax += report.flow(AccountKind.taxes);
       oneOffs -=
           report.flow(AccountKind.disposals) +
@@ -352,6 +365,7 @@ Results _over(
     premises: premises,
     marketing: marketing,
     research: research,
+    capitalised: capitalised,
     interest: interest,
     works: works,
     tax: tax,

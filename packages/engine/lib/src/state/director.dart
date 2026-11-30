@@ -483,6 +483,19 @@ sealed class Memo {
         teamFull: reader.readBool(),
         marketingCapped: reader.readBool(),
       ),
+      SoftwarePriceSet.tag => SoftwarePriceSet(
+        day,
+        software: SoftwareId(reader.readInt()),
+        price: Money(reader.readInt()),
+        against: Fx.raw(reader.readInt()),
+      ),
+      SoftwareGenerationStarted.tag => SoftwareGenerationStarted(
+        day,
+        software: SoftwareId(reader.readInt()),
+        generation: reader.readInt(),
+        effort: Fx.raw(reader.readInt()),
+        years: reader.readInt(),
+      ),
       _ => throw FormatException('Unknown memo tag $tag'),
     };
   }
@@ -955,5 +968,62 @@ final class SoftwareHeld extends Memo {
       ..writeInt(people)
       ..writeBool(teamFull)
       ..writeBool(marketingCapped);
+  }
+}
+
+/// Set [software]'s price at [price] a month, [against] its field's
+/// average, as its goal has it.
+final class SoftwarePriceSet extends Memo {
+  const SoftwarePriceSet(
+    super.day, {
+    required this.software,
+    required this.price,
+    required this.against,
+  });
+
+  static const int tag = 17;
+
+  final SoftwareId software;
+  final Money price;
+  final Fx against;
+
+  @override
+  void write(StateWriter writer) {
+    writer
+      ..writeInt(tag)
+      ..writeInt(day.number)
+      ..writeInt(software.index)
+      ..writeInt(price.cents)
+      ..writeInt(against.raw);
+  }
+}
+
+/// Started [software]'s team on generation [generation] of its IP, with
+/// [effort] of their work, the one in use being [years] old.
+final class SoftwareGenerationStarted extends Memo {
+  const SoftwareGenerationStarted(
+    super.day, {
+    required this.software,
+    required this.generation,
+    required this.effort,
+    required this.years,
+  });
+
+  static const int tag = 18;
+
+  final SoftwareId software;
+  final int generation;
+  final Fx effort;
+  final int years;
+
+  @override
+  void write(StateWriter writer) {
+    writer
+      ..writeInt(tag)
+      ..writeInt(day.number)
+      ..writeInt(software.index)
+      ..writeInt(generation)
+      ..writeInt(effort.raw)
+      ..writeInt(years);
   }
 }

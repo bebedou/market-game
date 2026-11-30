@@ -1565,26 +1565,70 @@ SoftwareDef _software(JsonNode node, LabsDef? labs) {
       : labs?.lastNames ?? const <String>[];
   if (firstNames.isEmpty) node.fail('firstNames', 'must not be empty');
   if (lastNames.isEmpty) node.fail('lastNames', 'must not be empty');
+  final fields = <SoftwareFieldDef>[];
+  var fieldShares = Fx.zero;
+  for (final field in node.objects('fields')) {
+    final share = field.fraction('share');
+    fieldShares += share;
+    fields.add(
+      SoftwareFieldDef(
+        id: field.string('id'),
+        share: share,
+        price: field.nonNegativeFx('price'),
+        churn: field.nonNegativeFx('churn'),
+        rise: field.nonNegativeFx('rise'),
+        draw: field.nonNegativeFx('draw'),
+        reach: field.nonNegativeFx('reach'),
+        ageing: field.positiveInt('ageing'),
+      ),
+    );
+    field.finish();
+  }
+  if (fields.isEmpty) node.fail('fields', 'must not be empty');
+  if (fieldShares != Fx.one) node.fail('fields', 'shares must sum to 1');
+  final fieldIds = [for (final field in fields) field.id];
   final rivals = <SoftwareRivalDef>[];
-  var rivalShares = Fx.zero;
+  final inField = List.filled(fields.length, Fx.zero);
+  final rests = List.filled(fields.length, 0);
   for (final rival in node.objects('rivals')) {
     final share = rival.fraction('share');
-    rivalShares += share;
+    final field = fieldIds.indexOf(rival.string('field'));
+    if (field < 0) rival.fail('field', 'is not one of the fields');
+    final rest = rival.has('rest') && rival.flag('rest');
+    if (rest) {
+      rests[field]++;
+    } else if (rests.any((count) => count > 0)) {
+      rival.fail('rest', 'the named rivals must come before everyone else');
+    }
+    inField[field] += share;
     rivals.add(
       SoftwareRivalDef(
         name: rival.string('name'),
+        field: field,
         share: share,
         lead: rival.fx('lead'),
         price: rival.nonNegativeFx('price'),
         marketing: rival.fraction('marketing'),
-        rest: rival.has('rest') && rival.flag('rest'),
+        age: rival.has('age') ? rival.nonNegativeInt('age') : 0,
+        rest: rest,
       ),
     );
     rival.finish();
   }
-  if (rivalShares != Fx.one) node.fail('rivals', 'shares must sum to 1');
-  if (rivals.where((r) => r.rest).length != 1 || !rivals.last.rest) {
-    node.fail('rivals', 'the last, and only the last, must be the rest');
+  for (final (i, field) in fields.indexed) {
+    if (rests[i] != 1) {
+      node.fail('rivals', 'field "${field.id}" needs one, and only one, rest');
+    }
+    if (inField[i] != field.share) {
+      node.fail(
+        'rivals',
+        'shares in field "${field.id}" must sum to its share',
+      );
+    }
+  }
+  final roundShares = node.fractions('roundShares');
+  if (roundShares.any((share) => share <= Fx.zero || share >= Fx.one)) {
+    node.fail('roundShares', 'each must be between 0 and 1');
   }
   final startupNames = node.strings('startupNames');
   if (startupNames.isEmpty) node.fail('startupNames', 'must not be empty');
@@ -1606,7 +1650,7 @@ SoftwareDef _software(JsonNode node, LabsDef? labs) {
     draw: node.nonNegativeFx('draw'),
     drawFloor: node.fx('drawFloor'),
     drawCap: node.fx('drawCap'),
-    priceElasticity: node.nonNegativeInt('priceElasticity'),
+    priceElasticity: node.nonNegativeFx('priceElasticity'),
     churn: node.fraction('churn'),
     churnSteepness: node.nonNegativeFx('churnSteepness'),
     minChurn: node.fraction('minChurn'),
@@ -1629,7 +1673,8 @@ SoftwareDef _software(JsonNode node, LabsDef? labs) {
     valuationCycle: node.nonNegativeFx('valuationCycle'),
     teamMonths: node.nonNegativeInt('teamMonths'),
     teamPaceCap: node.nonNegativeFx('teamPaceCap'),
-    maxRoundShare: node.fraction('maxRoundShare'),
+    roundShares: List.unmodifiable(roundShares),
+    startupRounds: node.nonNegativeInt('startupRounds'),
     roundMonths: node.nonNegativeInt('roundMonths'),
     offerChance: node.fraction('offerChance'),
     offerRevenue: node.money('offerRevenue'),
@@ -1646,7 +1691,26 @@ SoftwareDef _software(JsonNode node, LabsDef? labs) {
     paceSpread: node.fraction('paceSpread'),
     response: node.nonNegativeFx('response'),
     rivals: List.unmodifiable(rivals),
+    fields: List.unmodifiable(fields),
+    scaleUpRevenue: node.positiveMoney('scaleUpRevenue'),
+    companyGrowth: node.fx('companyGrowth'),
+    companyMonths: node.positiveInt('companyMonths'),
+    profitMultiple: node.nonNegativeFx('profitMultiple'),
+    profitGrowthMultiple: node.nonNegativeFx('profitGrowthMultiple'),
+    minProfitMultiple: node.nonNegativeFx('minProfitMultiple'),
+    maxProfitMultiple: node.nonNegativeFx('maxProfitMultiple'),
+    phaseMonths: node.positiveInt('phaseMonths'),
+    ipLifeYears: node.positiveInt('ipLifeYears'),
+    generationGap: node.nonNegativeFx('generationGap'),
+    renewalStep: node.nonNegativeFx('renewalStep'),
+    renewalSpread: node.fraction('renewalSpread'),
   );
+  if (software.startupRounds > software.roundShares.length) {
+    node.fail('startupRounds', 'must not be more than the rounds');
+  }
+  if (software.maxProfitMultiple < software.minProfitMultiple) {
+    node.fail('maxProfitMultiple', 'must not be under minProfitMultiple');
+  }
   if (software.maxPremium < software.minPremium) {
     node.fail('maxPremium', 'must not be under minPremium');
   }

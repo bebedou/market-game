@@ -129,7 +129,9 @@ Refusal? applyCommand(
       command,
     ),
     DeclineSoftwareOffer() => _declineSoftwareOffer(world, content, command),
-    ShutDownSoftware() => _shutDownSoftware(world, content, command),
+    ShutDownSoftware() => _shutDownSoftware(world, content, ledger, command),
+    StartGeneration() => _startGeneration(world, content, command),
+    SetGenerationEffort() => _setGenerationEffort(world, content, command),
   };
 }
 
@@ -2349,6 +2351,9 @@ Refusal? _startSoftware(
   if (!_inRange(command.country.index, content.countries.length)) {
     return const Refusal('unknownCountry');
   }
+  if (!_inRange(command.field, market.fields.length)) {
+    return const Refusal('unknownField');
+  }
   final problem = _nameProblem(command.name);
   if (problem != null) return problem;
   if (command.capital.isNegative) return const Refusal('capitalNegative');
@@ -2385,8 +2390,9 @@ Refusal? _startSoftware(
       country: command.country,
       name: command.name,
       founded: world.today,
-      level: market.standard - def.startGap,
-      price: softwareReferencePrice(world, def),
+      level: market.fields[command.field].standard - def.startGap,
+      price: softwareReferencePrice(world, def, command.field),
+      field: command.field,
     ),
   );
   return null;
@@ -2406,6 +2412,7 @@ Refusal? _setSoftwarePrice(
   final most = softwareReferencePrice(
     world,
     content.software!,
+    software.field,
   ).timesInt(maxSoftwarePriceTimes);
   if (command.price <= Money.zero || command.price > most) {
     return Refusal('softwarePriceRange', amount: most);
@@ -2483,10 +2490,16 @@ Refusal? _raiseRound(
   if (software == null) return error;
   if (_listed(world, software.company)) return const Refusal('companyListed');
   final def = content.software!;
-  if (command.share <= Fx.zero || command.share > def.maxRoundShare) {
+  final round = nextRound(def, software);
+  if (round == null) {
+    return software.stage == SoftwareStage.company
+        ? const Refusal('noRoundsAsCompany')
+        : const Refusal('noRoundsLeft');
+  }
+  if (command.share <= Fx.zero || command.share > round.share) {
     return Refusal(
       'roundShareRange',
-      count: def.maxRoundShare.timesInt(100).roundToInt(),
+      count: round.share.timesInt(100).roundToInt(),
     );
   }
   if (software.rounds.lastOrNull case final last?
@@ -2516,6 +2529,7 @@ Refusal? _raiseRound(
         money: money,
         share: command.share,
         value: worth,
+        series: round.series,
       ),
     );
   return null;
@@ -2566,6 +2580,7 @@ Refusal? _declineSoftwareOffer(
 Refusal? _shutDownSoftware(
   WorldState world,
   ContentDb content,
+  Ledger ledger,
   ShutDownSoftware command,
 ) {
   final (software, error) = _ownedSoftware(
@@ -2574,7 +2589,13 @@ Refusal? _shutDownSoftware(
     command.software,
   );
   if (software == null) return error;
-  closeSoftware(world, world.softwareMarket!, software, SoftwareStatus.closed);
+  closeSoftware(
+    world,
+    world.softwareMarket!,
+    software,
+    SoftwareStatus.closed,
+    ledger: ledger,
+  );
   return null;
 }
 
@@ -2768,5 +2789,60 @@ Refusal? _askPrice(WorldState world, ContentDb content, AskPrice command) {
     ..priceIndex = world.macroOf(contract.country).priceIndex
     ..proposal = null
     ..answerBy = null;
+  return null;
+}
+
+Refusal? _startGeneration(
+  WorldState world,
+  ContentDb content,
+  StartGeneration command,
+) {
+  final (software, error) = _ownedSoftware(
+    world,
+    command.actor,
+    command.software,
+  );
+  if (software == null) return error;
+  if (software.status != SoftwareStatus.selling) {
+    return const Refusal('notSellingYet');
+  }
+  if (software.next != null) return const Refusal('generationBuilding');
+  if (command.effort <= Fx.zero || command.effort > Fx.one) {
+    return const Refusal('effortRange');
+  }
+  final def = content.software!;
+  final current = software.current;
+  var generation = 0;
+  for (final ip in software.ips) {
+    if (ip.generation > generation) generation = ip.generation;
+  }
+  software
+    ..ips.add(
+      SoftwareIp(
+        generation: generation + 1,
+        level: current.level - def.generationGap,
+        started: world.today,
+      ),
+    )
+    ..effort = command.effort;
+  return null;
+}
+
+Refusal? _setGenerationEffort(
+  WorldState world,
+  ContentDb content,
+  SetGenerationEffort command,
+) {
+  final (software, error) = _ownedSoftware(
+    world,
+    command.actor,
+    command.software,
+  );
+  if (software == null) return error;
+  if (software.next == null) return const Refusal('noGeneration');
+  if (command.effort.isNegative || command.effort > Fx.one) {
+    return const Refusal('effortRange');
+  }
+  software.effort = command.effort;
   return null;
 }

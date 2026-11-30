@@ -294,6 +294,28 @@ String memoSentence(Memo memo, ContentDb content, Observation view) {
         'share': percent(share, decimals: 0),
       },
     ),
+    SoftwarePriceSet(:final software, :final price, :final against) => tr(
+      against > Fx.one
+          ? 'letters.softwarePriceUp'
+          : 'letters.softwarePriceDown',
+      {
+        'software': softwareName(view, software),
+        'price': money(price),
+        'against': percent(against, decimals: 0),
+      },
+    ),
+    SoftwareGenerationStarted(
+      :final software,
+      :final generation,
+      :final effort,
+      :final years,
+    ) =>
+      tr('letters.softwareGeneration', {
+        'software': softwareName(view, software),
+        'generation': generation,
+        'effort': percent(effort, decimals: 0),
+        'years': years,
+      }),
     SoftwareHeld(
       :final software,
       :final people,

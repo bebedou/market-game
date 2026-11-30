@@ -91,6 +91,8 @@ class CompanyBooks extends StatelessWidget {
         if (sheet.receivables > Money.zero)
           part('market.receivables', sheet.receivables),
         part('stocks.fixedAssets', sheet.fixedAssets),
+        if (sheet.intangibles > Money.zero)
+          part('market.intangibles', sheet.intangibles),
         if (sheet.goodwill > Money.zero)
           part('market.goodwill', sheet.goodwill),
         if (sheet.shareholdings > Money.zero)

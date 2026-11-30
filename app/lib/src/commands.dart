@@ -357,6 +357,20 @@ String describeCommand(Command command, ContentDb content, Observation view) {
       'commands.declineSoftwareOffer',
       {'name': softwareName(view, software)},
     ),
+    StartGeneration(:final software, :final effort) => tr(
+      'commands.startGeneration',
+      {
+        'name': softwareName(view, software),
+        'effort': percent(effort, decimals: 0),
+      },
+    ),
+    SetGenerationEffort(:final software, :final effort) => tr(
+      'commands.setGenerationEffort',
+      {
+        'name': softwareName(view, software),
+        'effort': percent(effort, decimals: 0),
+      },
+    ),
     ShutDownSoftware(:final software) => tr('commands.shutDownSoftware', {
       'name': softwareName(view, software),
     }),

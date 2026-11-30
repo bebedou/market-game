@@ -7,6 +7,7 @@ import '../content/content_db.dart';
 import '../content/scenario_loader.dart';
 import '../core/calendar.dart';
 import '../core/fx.dart';
+import '../core/ids.dart' show SoftwareRivalId;
 import '../countries/country_economy.dart';
 import '../neighbourhoods/neighbourhood_generator.dart';
 import '../core/money.dart';
@@ -16,6 +17,8 @@ import '../state/fixed_assets.dart';
 import '../state/game_start.dart';
 import '../state/growth.dart';
 import '../state/sleepers.dart';
+import '../state/software.dart';
+import '../state/software_rules.dart' show earnedStage, shareOut;
 import '../state/stocks.dart';
 import '../state/store.dart' show fixedAssetsVersion, shopSizesVersion;
 import '../state/world_state.dart';
@@ -213,6 +216,7 @@ final class SaveData {
       _recogniseFixedAssets(world, content);
       settleListedAssets(world, content);
     }
+    if (version < techStagesVersion) _splitSoftwareMarket(world, content);
     if (version < _structureVersion) {
       if (growthProblem(world, content) case final problem?) {
         throw FormatException(
@@ -663,4 +667,107 @@ void readNational(StateReader reader, WorldState world, ContentDb content) {
     final day? => Day(day),
     null => null,
   };
+}
+
+/// A save from before software fields (format 47 or earlier) has one world
+/// market: it is split into the scenario's fields, all at its standard.
+/// The named rivals go to their fields, rivals that started up to a field
+/// each by turns, and everyone else is shared out between the fields as
+/// the scenario shares it; the players' products go to the first field.
+/// Each rival's IP is as old as the scenario has it, or as the rival, at
+/// most half its field's ageing, and each product's stage is set from its
+/// numbers.
+void _splitSoftwareMarket(WorldState world, ContentDb content) {
+  final def = content.software;
+  final market = world.softwareMarket;
+  if (def == null || market == null) return;
+  final old = market.fields.single;
+  final today = world.today;
+  market.fields
+    ..clear()
+    ..addAll([
+      for (final _ in def.fields)
+        SoftwareField(standard: old.standard, customers: 0),
+    ]);
+  final start = market.rivals.isEmpty ? today : market.rivals.first.founded;
+  SoftwareRival? rest;
+  for (final rival in market.rivals) {
+    if (rival.rest) {
+      rest = rival;
+      continue;
+    }
+    final named = def.rivals.indexWhere((r) => !r.rest && r.name == rival.name);
+    rival.startup = named < 0 || rival.founded != start;
+    rival.field = rival.startup
+        ? rival.id.index % def.fields.length
+        : def.rivals[named].field;
+    final halfAge = def.fields[rival.field].ageing * 365 ~/ 2;
+    final age = rival.startup
+        ? today.number - rival.founded.number
+        : def.rivals[named].age * 365;
+    rival.ipSince = Day(today.number - (age < halfAge ? age : halfAge));
+    // It paced itself for an IP that never aged; now for one halfway
+    // through its life. Everyone else, skipped above, never ages.
+    final life = midLife(def, rival.field);
+    rival
+      ..pace = rival.pace * life
+      ..basePace = rival.basePace * life;
+    rival.renewsOn = renewalDay(
+      def,
+      rival.field,
+      rival.ipSince,
+      Fx.raw(rival.id.index * 3700 % Fx.scale),
+    );
+  }
+  if (rest != null) {
+    final shares = [for (final _ in def.fields) Fx.zero];
+    for (final rival in def.rivals) {
+      if (rival.rest) shares[rival.field] = rival.share;
+    }
+    final split = shareOut(rest.customers, [
+      for (final share in shares) share.raw,
+    ]);
+    final left = rest.customers - split.fold<int>(0, (sum, part) => sum + part);
+    rest
+      ..field = 0
+      ..customers = split[0] + left
+      ..customersBefore = rest.customers;
+    for (var field = 1; field < def.fields.length; field++) {
+      final restDef = def.rivals.firstWhere(
+        (rival) => rival.rest && rival.field == field,
+      );
+      market.rivals.add(
+        SoftwareRival(
+          id: SoftwareRivalId(market.rivals.length),
+          name: rest.name,
+          founded: rest.founded,
+          status: RivalStatus.selling,
+          level: rest.level,
+          customers: split[field],
+          price: restDef.price,
+          marketingShare: restDef.marketing,
+          marketingBudget: Money.zero,
+          pace: rest.pace,
+          basePace: rest.basePace,
+          appeal: Fx.zero,
+          field: field,
+          rest: true,
+          launchedOn: rest.launchedOn,
+        ),
+      );
+    }
+  }
+  for (final rival in market.rivals) {
+    market.fields[rival.field].customers += rival.customers;
+  }
+  for (final software in world.software) {
+    market.fields[software.field].customers += software.customers;
+    if (!software.running) continue;
+    software
+      ..stage = earnedStage(world, def, software)
+      ..stageSince = today;
+  }
+  for (final field in market.fields) {
+    field.customersBefore = field.customers;
+  }
 }

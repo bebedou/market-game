@@ -65,10 +65,10 @@ String _refused(Simulation game, Command command) {
 
 /// The player's shops' book value.
 Money _book(Simulation game, CompanyId company) {
-  final (:stock, :fixed, :bought) = businessBook(
+  final (:stock, :fixed, :bought, :ip) = businessBook(
     businessParts(game.world, game.content, company, _shops),
   );
-  return stock + fixed + bought;
+  return stock + fixed + bought + ip;
 }
 
 /// Books [amount] of profit to [company] from beyond the town.

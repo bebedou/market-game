@@ -6,7 +6,10 @@ import '../core/ids.dart';
 import '../core/money.dart';
 import '../core/rng.dart';
 import '../core/safe_int.dart';
+import '../state/businesses.dart' show softwareBuyer;
+import '../state/entities.dart' show Company;
 import '../state/factory.dart' show monthOf;
+import '../state/fixed_assets.dart' show monthsWear;
 import '../state/labs.dart' show dailyPay;
 import '../state/orders.dart';
 import '../state/software.dart';
@@ -15,6 +18,7 @@ import '../state/talent.dart';
 import '../state/world_state.dart';
 import 'events.dart';
 import 'settlement.dart';
+import 'stocks.dart' show ownListing;
 import 'tick_system.dart';
 
 /// Entity keys within [RngStream.software], one range per kind of draw.
@@ -101,49 +105,48 @@ final class SoftwareSystem implements TickSystem {
     SoftwareMarket market,
   ) {
     final day = context.day;
-    final reference = softwareReferencePrice(world, def);
-    market.standard += def.rise;
+    final ledger = context.ledger;
+    for (final (i, field) in market.fields.indexed) {
+      field.standard += fieldRise(def, i);
+    }
     // The players' products.
     for (final software in world.software) {
       if (!software.running) continue;
-      if (!world.companies[software.company.index].isActive) {
-        closeSoftware(world, market, software, SoftwareStatus.closed);
+      final company = world.companies[software.company.index];
+      if (!company.isActive) {
+        closeSoftware(
+          world,
+          market,
+          software,
+          SoftwareStatus.closed,
+          ledger: ledger,
+        );
         continue;
       }
-      final power = softwareBuildPower(world, def, software.id);
-      software.level += softwareProgress(
-        def,
-        power,
-        software.level - market.standard,
-      );
-      if (software.status == SoftwareStatus.building &&
-          software.level >= market.standard - def.launchGap) {
-        software
-          ..status = SoftwareStatus.selling
-          ..launchedOn = day;
-        context.events.add(
-          SoftwareLaunched(software: software.id, company: software.company),
-        );
-      }
+      _amortise(def, ledger, company, software);
+      _build(world, context, def, market, software);
       if (software.offer case final offer? when offer.expires < day) {
         software.offer = null;
       }
     }
     // The rivals.
-    final leader = _leaderEdge(world, def, market);
-    final rest = market.rest;
     for (final rival in market.rivals) {
       if (rival.status == RivalStatus.folded) continue;
+      final field = market.fields[rival.field];
       final rng = context.rng(RngStream.software, _rivalKeys + rival.id.index);
       if (!rival.rest) {
-        // Its share of the market a month ago against the month before.
+        // Its share of its field a month ago against the month before.
         final lost =
-            partsOf(rival.customers, market.customers) <
-            partsOf(rival.customersBefore, market.customersBefore);
+            partsOf(rival.customers, field.customers) <
+            partsOf(rival.customersBefore, field.customersBefore);
         if (rival.selling && lost) {
           // Losing customers, it puts more into its product, up to what
           // would hold it level with the best.
-          final most = steadyPace(def, leader);
+          final leader = _leaderEdge(world, market, rival.field);
+          // What holds level with the leader on an IP halfway through its
+          // life: a young IP can pull ahead, an old one falls back.
+          final most =
+              steadyPace(def, rival.field, leader) * midLife(def, rival.field);
           final raised = rival.basePace + def.response;
           rival.basePace = raised < most
               ? raised
@@ -160,22 +163,37 @@ final class SoftwareSystem implements TickSystem {
             swing;
         if (rival.pace.isNegative) rival.pace = Fx.zero;
       }
-      final lead = rival.level - market.standard;
+      final lead = rival.level - field.standard;
       final ahead = lead > Fx.zero ? lead : Fx.zero;
-      rival.level += rival.pace.div(Fx.one + def.hardness * ahead);
+      // Everyone else, as one, never ages: its products come and go.
+      final age = rival.rest
+          ? Fx.one
+          : ageFactor(def, rival.field, day.number - rival.ipSince.number);
+      rival.level += rival.pace.div((Fx.one + def.hardness * ahead) * age);
       if (rival.status == RivalStatus.building &&
-          rival.level >= market.standard - def.launchGap) {
+          rival.level >= field.standard - def.launchGap) {
         rival
           ..status = RivalStatus.selling
           ..launchedOn = day;
         context.events.add(RivalLaunched(rival: rival.id));
       }
-      final startup = rival.id.index >= def.rivals.length;
-      if (startup &&
+      if (rival.renewsOn case final due? when rival.selling && !(due > day)) {
+        // Its next generation goes on sale, ahead of the last, and ages
+        // from new.
+        rival
+          ..level += def.renewalStep
+          ..ipSince = day
+          ..generation += 1
+          ..renewsOn = renewalDay(def, rival.field, day, rng.nextFx());
+        context.events.add(
+          RivalRenewed(rival: rival.id, generation: rival.generation),
+        );
+      }
+      if (rival.startup &&
           monthOf(day) - monthOf(rival.founded) >= def.foldMonths &&
           rival.customers < def.foldCustomers) {
         rival.status = RivalStatus.folded;
-        rest.customers += rival.customers;
+        market.restOf(rival.field).customers += rival.customers;
         rival.customers = 0;
         if (rival.launchedOn != null) {
           context.events.add(RivalFolded(rival: rival.id));
@@ -183,8 +201,9 @@ final class SoftwareSystem implements TickSystem {
       }
     }
     _found(world, context, def, market);
-    _turn(world, context, def, market, reference);
-    final best = bestRivalLead(market);
+    for (var field = 0; field < market.fields.length; field++) {
+      _turn(world, context, def, market, field);
+    }
     for (final software in world.software) {
       if (!software.running) continue;
       software.record(
@@ -192,32 +211,140 @@ final class SoftwareSystem implements TickSystem {
           day: day,
           customers: software.customers,
           revenue: software.price.timesInt(software.customers),
-          lead: software.level - market.standard,
-          bestRival: best,
+          lead: software.level - market.fields[software.field].standard,
+          bestRival: bestRivalLead(market, software.field),
           profit: softwareMonthProfit(world, context.content, def, software),
         ),
       );
+      final stage = earnedStage(
+        world,
+        def,
+        software,
+        listed: ownListing(world.stocks, software.company) != null,
+      );
+      if (stage != software.stage) {
+        software
+          ..stage = stage
+          ..stageSince = day;
+        context.events.add(
+          SoftwareStageReached(
+            software: software.id,
+            company: software.company,
+            stage: stage.index,
+          ),
+        );
+      }
       _offer(world, context, def, market, software);
     }
   }
 
-  /// The furthest any product selling stands ahead, with its appeal.
-  Fx _leaderEdge(WorldState world, SoftwareDef def, SoftwareMarket market) {
+  /// A month's amortisation of [software]'s IP in use.
+  void _amortise(
+    SoftwareDef def,
+    Ledger ledger,
+    Company company,
+    Software software,
+  ) {
+    var worn = Money.zero;
+    for (final ip in software.ips) {
+      if (ip.status != IpStatus.inUse) continue;
+      final wear = monthsWear(ip.book, def.ipLifeYears);
+      ip.book -= wear;
+      worn += wear;
+    }
+    if (worn <= Money.zero) return;
+    ledger.post(
+      company,
+      debit: AccountKind.amortisation,
+      credit: AccountKind.intangibles,
+      amount: worn,
+      reason: EntryReason.amortisation,
+    );
+  }
+
+  /// A month of [software]'s team's work: the IP in use, and any next
+  /// generation, each by its share of the work, slower the further ahead
+  /// and the older it is. A first version close enough to the standard goes
+  /// on sale; a next generation that passes the one in use replaces it.
+  void _build(
+    WorldState world,
+    TickContext context,
+    SoftwareDef def,
+    SoftwareMarket market,
+    Software software,
+  ) {
+    final day = context.day;
+    final field = market.fields[software.field];
+    final power = softwareBuildPower(world, def, software.id);
+    final current = software.current;
+    final next = software.next;
+    final share = next == null ? Fx.zero : software.effort;
+    void work(SoftwareIp ip, Fx power) {
+      ip.level += softwareProgress(
+        def,
+        power,
+        ip.level - field.standard,
+        age: ageFactor(def, software.field, ipAge(ip, day)),
+      );
+    }
+
+    work(current, power * (Fx.one - share));
+    if (next != null) work(next, power * share);
+    if (software.status == SoftwareStatus.building &&
+        software.level >= field.standard - def.launchGap) {
+      software
+        ..status = SoftwareStatus.selling
+        ..launchedOn = day;
+      current
+        ..status = IpStatus.inUse
+        ..launchedOn = day;
+      context.events.add(
+        SoftwareLaunched(software: software.id, company: software.company),
+      );
+    }
+    if (next != null && next.level >= current.level) {
+      retireIp(
+        context.ledger,
+        world.companies[software.company.index],
+        current,
+        AccountKind.writeOffs,
+      );
+      next
+        ..status = IpStatus.inUse
+        ..launchedOn = day;
+      software.effort = Fx.zero;
+      context.events.add(
+        SoftwareGenerationLaunched(
+          software: software.id,
+          company: software.company,
+          generation: next.generation,
+        ),
+      );
+    }
+  }
+
+  /// The furthest any product selling in [field] stands ahead.
+  Fx _leaderEdge(WorldState world, SoftwareMarket market, int field) {
+    final standard = market.fields[field].standard;
     var best = Fx.zero;
     for (final rival in market.rivals) {
-      if (!rival.selling) continue;
-      final edge = rival.level - market.standard;
+      if (!rival.selling || rival.field != field) continue;
+      final edge = rival.level - standard;
       if (edge > best) best = edge;
     }
     for (final software in world.software) {
-      if (software.status != SoftwareStatus.selling) continue;
-      final edge = software.level - market.standard;
+      if (software.status != SoftwareStatus.selling ||
+          software.field != field) {
+        continue;
+      }
+      final edge = software.level - standard;
       if (edge > best) best = edge;
     }
     return best;
   }
 
-  /// Now and then a rival starts up, its team drawn as anyone's is.
+  /// Now and then a rival starts up in a field, its team drawn as anyone's
+  /// is.
   void _found(
     WorldState world,
     TickContext context,
@@ -237,67 +364,81 @@ final class SoftwareSystem implements TickSystem {
     for (var n = 2; taken.contains(name); n++) {
       name = '${def.startupNames[rng.nextInt(def.startupNames.length)]} $n';
     }
+    final field = rng.nextInt(market.fields.length);
+    final pace = teamPower(engineers, def.decay) * def.progress;
     market.rivals.add(
       SoftwareRival(
         id: SoftwareRivalId(market.rivals.length),
         name: name,
         founded: context.day,
         status: RivalStatus.building,
-        level: market.standard - def.startGap,
+        level: market.fields[field].standard - def.startGap,
         customers: 0,
         price: def.startupPrice,
         marketingShare: const Fx.raw(1000),
         marketingBudget: def.startupMarketing,
-        pace: teamPower(engineers, def.decay) * def.progress,
-        basePace: teamPower(engineers, def.decay) * def.progress,
+        pace: pace,
+        basePace: pace,
         appeal: softwareAppeal(def, teamPower(designers, def.decay)),
+        field: field,
+        startup: true,
+        renewsOn: renewalDay(def, field, context.day, rng.nextFx()),
       ),
     );
   }
 
-  /// The month's customers: some of every product's leave, the market grows
-  /// or shrinks with the economy, and those choosing go where they are
-  /// drawn.
+  /// The month's customers in [field]: some of every product's leave, the
+  /// field grows or shrinks with the economy, and those choosing go where
+  /// they are drawn.
   void _turn(
     WorldState world,
     TickContext context,
     SoftwareDef def,
     SoftwareMarket market,
-    Money reference,
+    int field,
   ) {
-    market.customersBefore = market.customers;
+    final state = market.fields[field];
+    final reference = softwareReferencePrice(world, def, field);
+    state.customersBefore = state.customers;
     for (final rival in market.rivals) {
-      rival.customersBefore = rival.customers;
+      if (rival.field == field) rival.customersBefore = rival.customers;
     }
     final demand = softwareDemand(world, context.content);
     final yearly =
-        softwareTrend(def, market.customers) - def.cycle * (Fx.one - demand);
-    final growth = mulDivRound(market.customers, yearly.raw, Fx.scale * 12);
-    final products = softwareProducts(world, def, reference);
+        softwareTrend(def, field, state.customers) -
+        def.cycle * (Fx.one - demand);
+    final growth = mulDivRound(state.customers, yearly.raw, Fx.scale * 12);
+    final products = softwareProducts(world, def, field, reference);
     final selling = [for (final product in products) product.selling];
     final leaving = List.filled(products.length, 0);
     final draws = [
       for (final product in products)
-        softwareDraw(def, product.edge, product.price, reference),
+        softwareDraw(def, field, product.edge, product.price, reference),
     ];
     var pool = growth;
     for (final (i, product) in products.indexed) {
       if (!selling[i]) continue;
-      final churn = softwareChurn(def, product.edge, product.price, reference);
+      final churn = softwareChurn(
+        def,
+        field,
+        product.edge,
+        product.price,
+        reference,
+      );
       leaving[i] = mulDivRound(product.customers, churn.raw, Fx.scale);
       pool += leaving[i];
     }
     if (pool < 0) pool = 0;
     // Marketing wins those it reaches as its product compares with what the
-    // market's customers use, whatever the market's size; what customers
-    // say shares out the rest.
-    final usual = softwareUsualOf(def, products, reference);
+    // field's customers use, whatever the field's size; what customers say
+    // shares out the rest.
+    final usual = softwareUsualOf(def, field, products, reference);
     final won = [
       for (final (i, product) in products.indexed)
         selling[i]
             ? softwareWon(
                 def,
-                softwareReach(def, product.marketing),
+                softwareReach(def, field, product.marketing),
                 draws[i],
                 usual,
               )
@@ -314,33 +455,36 @@ final class SoftwareSystem implements TickSystem {
       for (var i = 0; i < products.length; i++) byMarketing[i] + byWord[i],
     ];
     final placed = gains.fold(0, (sum, gain) => sum + gain);
-    final restIndex = market.rest.id.index;
-    // What rounding leaves, and a shrinking market's losses beyond its
+    final rest = market.restOf(field);
+    // What rounding leaves, and a shrinking field's losses beyond its
     // leavers, fall to everyone else.
-    gains[restIndex] += pool - placed;
+    gains[rest.id.index] += pool - placed;
+    final rivals = market.rivals.length;
     for (var i = 0; i < products.length; i++) {
+      if (!selling[i] && gains[i] == 0) continue;
       final after = products[i].customers - leaving[i] + gains[i];
-      if (i < market.rivals.length) {
+      if (i < rivals) {
         market.rivals[i].customers = after;
       } else {
-        world.software[i - market.rivals.length].customers = after;
+        world.software[i - rivals].customers = after;
       }
     }
-    market.customers = 0;
+    state.customers = 0;
     for (final rival in market.rivals) {
+      if (rival.field != field) continue;
       if (rival.customers < 0) {
-        // Only everyone else can run short, in a market shrinking fast.
+        // Only everyone else can run short, in a field shrinking fast.
         rival.customers = 0;
       }
-      market.customers += rival.customers;
+      state.customers += rival.customers;
     }
     for (final software in world.software) {
-      market.customers += software.customers;
+      if (software.field == field) state.customers += software.customers;
     }
   }
 
-  /// Now and then the biggest rival offers to buy a software company that
-  /// sells enough, for what it is worth and a premium.
+  /// Now and then the biggest rival in its field offers to buy a software
+  /// company that sells enough, for what it is worth and a premium.
   void _offer(
     WorldState world,
     TickContext context,
@@ -354,11 +498,7 @@ final class SoftwareSystem implements TickSystem {
     if (software.price.timesInt(software.customers) < def.offerRevenue) return;
     final rng = context.rng(RngStream.software, _offerKeys + software.id.index);
     if (rng.nextFx() >= def.offerChance) return;
-    SoftwareRival? buyer;
-    for (final rival in market.rivals) {
-      if (!rival.selling || rival.rest) continue;
-      if (buyer == null || rival.customers > buyer.customers) buyer = rival;
-    }
+    final buyer = softwareBuyer(world, software.field);
     if (buyer == null) return;
     // A company holding nothing else is bought whole, cash and all; beside
     // other businesses, the software alone.
@@ -386,7 +526,7 @@ final class SoftwareSystem implements TickSystem {
   }
 
   /// A day of every running product: its customers pay, and its costs are
-  /// billed.
+  /// billed. What its team costs building IP goes onto its company's books.
   void _bill(
     WorldState world,
     TickContext context,
@@ -455,25 +595,63 @@ final class SoftwareSystem implements TickSystem {
         Money(mulDivRound(softwareOffice(world, def, software).cents, 1, days)),
       );
       final level = softwareWageLevel(world, context.content, software.country);
+      var pay = Money.zero;
       for (final person in softwarePeople(world, software.id)) {
+        final daily = dailyPay(softwareSalary(def, person, level));
+        pay += daily;
         charge(
           AccountKind.salaries,
           EntryReason.salary,
-          dailyPay(softwareSalary(def, person, level)),
+          daily,
           services: false,
+        );
+      }
+      final share = buildingShare(software);
+      final building = software.next ?? software.current;
+      final capitalised = pay.times(share);
+      if (capitalised > Money.zero && building.status == IpStatus.building) {
+        building.book += capitalised;
+        context.ledger.post(
+          company,
+          debit: AccountKind.intangibles,
+          credit: AccountKind.capitalised,
+          amount: capitalised,
+          reason: EntryReason.ipDevelopment,
         );
       }
     }
   }
 }
 
-/// Ends [software] with [status]: its people leave and its customers go to
-/// [to], or to everyone else.
+/// Retires [ip] of [company]'s: what is left of it in the books goes to
+/// [to], written off ([AccountKind.writeOffs]) or set against a sale
+/// ([AccountKind.disposals]).
+void retireIp(Ledger ledger, Company company, SoftwareIp ip, AccountKind to) {
+  if (ip.book > Money.zero) {
+    ledger.post(
+      company,
+      debit: to,
+      credit: AccountKind.intangibles,
+      amount: ip.book,
+      reason: to == AccountKind.disposals
+          ? EntryReason.softwareSale
+          : EntryReason.closure,
+    );
+  }
+  ip
+    ..book = Money.zero
+    ..status = IpStatus.retired;
+}
+
+/// Ends [software] with [status]: its people leave, its customers go to
+/// [to], or to everyone else in its field, and its IP leaves its company's
+/// books, sold with it or written off.
 void closeSoftware(
   WorldState world,
   SoftwareMarket market,
   Software software,
   SoftwareStatus status, {
+  required Ledger ledger,
   SoftwareRival? to,
 }) {
   for (final person in softwarePeople(world, software.id)) {
@@ -481,7 +659,19 @@ void closeSoftware(
       ..status = KeyStatus.gone
       ..software = null;
   }
-  (to ?? market.rest).customers += software.customers;
+  final company = world.companies[software.company.index];
+  for (final ip in software.ips) {
+    if (ip.status == IpStatus.retired) continue;
+    retireIp(
+      ledger,
+      company,
+      ip,
+      status == SoftwareStatus.sold
+          ? AccountKind.disposals
+          : AccountKind.writeOffs,
+    );
+  }
+  (to ?? market.restOf(software.field)).customers += software.customers;
   software
     ..customers = 0
     ..offer = null

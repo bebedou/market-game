@@ -691,7 +691,7 @@
     "customers": 2900000000, "ceiling": 8000000000, "price": "22.00", "growth": "0.08", "cycle": "0.5",
     "standard": "1.00", "rise": "0.01", "startGap": "0.25", "launchGap": "0.05",
     "progress": "0.02", "designerBuild": "0.5", "decay": "0.75", "hardness": "35", "appeal": "0.024",
-    "draw": "20", "drawFloor": "-4", "drawCap": "2.5", "priceElasticity": 2,
+    "draw": "20", "drawFloor": "-4", "drawCap": "2.5", "priceElasticity": "0.5",
     "churn": "0.02", "churnSteepness": "5", "minChurn": "0.005", "maxChurn": "0.08",
     "marketingScale": "5000.00", "reachPerCustomer": 3700, "serving": "0.25", "office": "800.00",
     "maxPeople": 12, "candidates": 8, "candidateDays": 60, "revealMonths": 6,
@@ -703,7 +703,7 @@
       { "share": "0.04", "power": "2.50", "salary": "16000.00" }
     ],
     "baseMultiple": "3", "growthMultiple": "10", "minMultiple": "1.5", "maxMultiple": "25",
-    "valuationCycle": "3", "teamMonths": 24, "teamPaceCap": "3", "maxRoundShare": "0.25", "roundMonths": 4,
+    "valuationCycle": "3", "teamMonths": 24, "teamPaceCap": "3", "roundShares": ["0.20", "0.30", "0.20", "0.20", "0.20"], "startupRounds": 2, "roundMonths": 4,
     "offerChance": "0.08", "offerRevenue": "50000.00", "minPremium": "1.2", "maxPremium": "1.6", "offerDays": 30,
     "foundingChance": "0.12", "startupTeam": 4, "startupMarketing": "8000.00", "startupPrice": "0.9",
     "foldMonths": 30, "foldCustomers": 3000,
@@ -712,14 +712,26 @@
       "Pebblecast", "Wrenfield", "Larchmont Labs", "Glasswing", "Thimble", "Ashgrove"],
     "paceSpread": "0.15", "response": "0.001",
     "rivals": [
-      { "name": "Halvren Systems", "share": "0.25", "lead": "0.05", "price": "1.10", "marketing": "0.12" },
-      { "name": "Corvane", "share": "0.15", "lead": "0.03", "price": "1.00", "marketing": "0.12" },
-      { "name": "Talmont", "share": "0.08", "lead": "0.04", "price": "1.20", "marketing": "0.10" },
-      { "name": "Brisk Orchard", "share": "0.04", "lead": "0.06", "price": "0.90", "marketing": "0.15" },
-      { "name": "Quellmark", "share": "0.03", "lead": "0.02", "price": "1.00", "marketing": "0.10" },
-      { "name": "Nerith", "share": "0.01", "lead": "0.08", "price": "0.95", "marketing": "0.18" },
-      { "name": "Everyone else", "share": "0.44", "lead": "-0.02", "price": "0.90", "marketing": "0.08", "rest": true }
-    ]
+      { "name": "Halvren Systems", "field": "media", "share": "0.25", "lead": "0.05", "price": "1.10", "marketing": "0.12", "age": 4 },
+      { "name": "Corvane", "field": "productivity", "share": "0.15", "lead": "0.03", "price": "1.00", "marketing": "0.12", "age": 2 },
+      { "name": "Talmont", "field": "finance", "share": "0.08", "lead": "0.04", "price": "1.20", "marketing": "0.10", "age": 6 },
+      { "name": "Brisk Orchard", "field": "games", "share": "0.04", "lead": "0.04", "price": "0.90", "marketing": "0.15", "age": 1 },
+      { "name": "Quellmark", "field": "productivity", "share": "0.03", "lead": "0.02", "price": "1.00", "marketing": "0.10", "age": 5 },
+      { "name": "Nerith", "field": "games", "share": "0.01", "lead": "0.06", "price": "0.95", "marketing": "0.18", "age": 2 },
+      { "name": "Everyone else", "field": "productivity", "share": "0.08", "lead": "-0.02", "price": "0.90", "marketing": "0.08", "rest": true },
+      { "name": "Everyone else", "field": "games", "share": "0.19", "lead": "-0.02", "price": "0.90", "marketing": "0.08", "rest": true },
+      { "name": "Everyone else", "field": "media", "share": "0.09", "lead": "-0.02", "price": "0.90", "marketing": "0.08", "rest": true },
+      { "name": "Everyone else", "field": "finance", "share": "0.08", "lead": "-0.02", "price": "0.90", "marketing": "0.08", "rest": true }
+    ],
+    "fields": [
+      { "id": "productivity", "share": "0.26", "price": "1.25", "churn": "0.6", "rise": "0.8", "draw": "1.0", "reach": "1.0", "ageing": 6 },
+      { "id": "games", "share": "0.24", "price": "0.75", "churn": "1.5", "rise": "1.25", "draw": "1.3", "reach": "1.3", "ageing": 4 },
+      { "id": "media", "share": "0.34", "price": "0.70", "churn": "1.0", "rise": "1.0", "draw": "1.1", "reach": "0.9", "ageing": 5 },
+      { "id": "finance", "share": "0.16", "price": "1.70", "churn": "0.5", "rise": "0.8", "draw": "0.6", "reach": "0.8", "ageing": 8 }
+    ],
+    "scaleUpRevenue": "1000000.00", "companyGrowth": "0.30", "companyMonths": 12,
+    "profitMultiple": "10", "profitGrowthMultiple": "40", "minProfitMultiple": "6", "maxProfitMultiple": "30", "phaseMonths": 12,
+    "ipLifeYears": 5, "generationGap": "0.08", "renewalStep": "0.03", "renewalSpread": "0.25"
   },
   "suppliers": [
     {

@@ -1068,6 +1068,7 @@ Fx _worthRatio(_Worth after, _Worth before) {
       final revenue = softwareReferencePrice(
         world,
         software,
+        rival.field,
       ).times(rival.price).timesInt(rival.customers);
       final profit =
           revenue.times(sector.margin - rival.marketingShare) -
@@ -1269,7 +1270,7 @@ Money stockWorth(
     }
   }
   if (listing.kind == ListingKind.software && content.software != null) {
-    business = revenue.times(_softwareMultiple(world, content, stock));
+    business = revenue.times(_softwareMultiple(world, content, stock, listing));
   } else if (profit > Money.zero) {
     business = profit.times(earningsMultiple(world, content, def, listing));
   }
@@ -1344,12 +1345,21 @@ Fx earningsMultiple(
 }
 
 /// A software rival's multiple of a year's sales, as investors set the
-/// player's own: it grows with its growth and falls with the economy.
-Fx _softwareMultiple(WorldState world, ContentDb content, Listing stock) {
+/// player's own: it grows with its growth, or its field's while it has too
+/// few results, and falls with the economy.
+Fx _softwareMultiple(
+  WorldState world,
+  ContentDb content,
+  Listing stock,
+  ListingDef listing,
+) {
   final def = content.software!;
+  final market = world.softwareMarket;
+  final field = market?.rivals[listing.link].field ?? 0;
   var growth = softwareTrend(
     def,
-    world.softwareMarket?.customers ?? def.customers,
+    field,
+    market?.fields[field].customers ?? def.customers,
   );
   if (stock.results.length >= 8) {
     // The four quarters before the latest four.

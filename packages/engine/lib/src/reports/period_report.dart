@@ -249,6 +249,8 @@ const _incomeStatement = [
   AccountKind.overheads,
   AccountKind.ownGoods,
   AccountKind.depreciation,
+  AccountKind.capitalised,
+  AccountKind.amortisation,
 ];
 
 /// One store's part of a [PeriodReport].

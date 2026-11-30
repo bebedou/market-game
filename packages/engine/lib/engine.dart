@@ -80,10 +80,12 @@ export 'src/commands/command.dart'
         SetLab,
         SetMarketing,
         SetPrice,
+        SetGenerationEffort,
         SetSoftwareMarketing,
         SetSoftwarePrice,
         SetStaffing,
         ShutDownSoftware,
+        StartGeneration,
         StartSoftware,
         WakeNeighbourhood,
         TakeLoan;
@@ -144,7 +146,14 @@ export 'src/observation/observation.dart'
 export 'src/observation/factory_sales_view.dart'
     show ContractView, FactorySalesView, ProducerView, SalesLine, TenderView;
 export 'src/observation/software_view.dart'
-    show RivalView, SoftwareMarketView, SoftwareOfferView, SoftwareView;
+    show
+        FieldView,
+        IpView,
+        RivalView,
+        SoftwareMarketView,
+        SoftwareOfferView,
+        SoftwareView,
+        StageTest;
 export 'src/observation/factory_outlook.dart'
     show FactoryOutlook, FactoryShiftPlan, factoryOutlook, outlookServes;
 export 'src/observation/national_view.dart'
@@ -242,7 +251,13 @@ export 'src/state/labs.dart'
     show generationGain, generationSaving, generationWork, labMonthlyWork;
 export 'src/state/factory_sales.dart' show TenderStatus;
 export 'src/state/software.dart'
-    show FundingRound, RivalStatus, SoftwareMonth, SoftwareStatus;
+    show
+        FundingRound,
+        IpStatus,
+        RivalStatus,
+        SoftwareMonth,
+        SoftwareStage,
+        SoftwareStatus;
 export 'src/state/software_rules.dart' show SoftwareWorth, roundMoney;
 export 'src/state/talent.dart' show KeyRole;
 export 'src/state/taxation.dart' show CountryTax;

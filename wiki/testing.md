@@ -105,6 +105,10 @@ taken over, and a save.
 `software_test` runs the software market on the test
 town with a million customers and round figures: a team's pace, launching,
 customers conserved, rounds, investors' dividends, a sale and a save.
+`software_stages_test` covers the prototype's four fields, a product
+selling in its own field only, development capitalised and amortised, a
+next generation replacing the IP in use, ageing, the stages, rounds by
+stage and a company's valuation phased from revenue to profit.
 
 ## App tests
 

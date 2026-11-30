@@ -49,7 +49,8 @@ final class SoftwareDef implements TalentDef {
     required this.valuationCycle,
     required this.teamMonths,
     required this.teamPaceCap,
-    required this.maxRoundShare,
+    required this.roundShares,
+    required this.startupRounds,
     required this.roundMonths,
     required this.offerChance,
     required this.offerRevenue,
@@ -66,6 +67,19 @@ final class SoftwareDef implements TalentDef {
     required this.paceSpread,
     required this.response,
     required this.rivals,
+    required this.fields,
+    required this.scaleUpRevenue,
+    required this.companyGrowth,
+    required this.companyMonths,
+    required this.profitMultiple,
+    required this.profitGrowthMultiple,
+    required this.minProfitMultiple,
+    required this.maxProfitMultiple,
+    required this.phaseMonths,
+    required this.ipLifeYears,
+    required this.generationGap,
+    required this.renewalStep,
+    required this.renewalSpread,
   });
 
   /// Customers in the world at the start: everyone who pays for software.
@@ -115,9 +129,11 @@ final class SoftwareDef implements TalentDef {
   final Fx drawFloor;
   final Fx drawCap;
 
-  /// How a price over the market's draws fewer: the ratio of the market's
-  /// price to a product's, to this power.
-  final int priceElasticity;
+  /// How a price under its field's draws more, and over it fewer: one plus
+  /// this times how far the field's price over the product's is from one.
+  /// At one, a product at two thirds of its field's price draws half as
+  /// many again.
+  final Fx priceElasticity;
 
   /// The share of its customers a product loses a month at the standard
   /// and the market's price, how fast that falls with lead and appeal, and
@@ -179,9 +195,12 @@ final class SoftwareDef implements TalentDef {
   final int teamMonths;
   final Fx teamPaceCap;
 
-  /// The most of a company one funding round sells, and the months between
-  /// rounds.
-  final Fx maxRoundShare;
+  /// The most of a company each funding round may sell, in order: the seed
+  /// round, then Series A, B and so on. A start-up raises at most the first
+  /// [startupRounds] of them, a scale-up the rest; a company none. Rounds
+  /// are at least [roundMonths] apart.
+  final List<Fx> roundShares;
+  final int startupRounds;
   final int roundMonths;
 
   /// The chance each month that a rival offers to buy a company selling at
@@ -210,27 +229,115 @@ final class SoftwareDef implements TalentDef {
   final Fx paceSpread;
   final Fx response;
 
-  /// The rivals at the start, the rest of the market last.
+  /// The rivals at the start: the named ones first, then everyone else in
+  /// each field, as one rival a field.
   final List<SoftwareRivalDef> rivals;
+
+  /// The fields the world market is split into, each a market of its own.
+  final List<SoftwareFieldDef> fields;
+
+  /// The stages a software company goes through (see `SoftwareStage`): a
+  /// start-up becomes a scale-up once a year of its revenue comes to
+  /// [scaleUpRevenue] at a price index of one, and a scale-up a company
+  /// after [companyMonths] months in profit with its yearly growth under
+  /// [companyGrowth], or once listed.
+  final Money scaleUpRevenue;
+  final Fx companyGrowth;
+  final int companyMonths;
+
+  /// What a company is worth at that stage: a year's profit times
+  /// [profitMultiple] plus [profitGrowthMultiple] times its yearly growth,
+  /// kept between [minProfitMultiple] and [maxProfitMultiple] and moved by
+  /// the economy as the revenue multiple is; never less than a year's
+  /// revenue at [minMultiple]. The change from a scale-up's valuation is
+  /// phased in over [phaseMonths].
+  final Fx profitMultiple;
+  final Fx profitGrowthMultiple;
+  final Fx minProfitMultiple;
+  final Fx maxProfitMultiple;
+  final int phaseMonths;
+
+  /// The years over which intellectual property in use is amortised, at
+  /// twice the straight-line rate as fittings are.
+  final int ipLifeYears;
+
+  /// How far under the IP in use a next generation starts.
+  final Fx generationGap;
+
+  /// What a rival's new generation adds to its level when it launches, and
+  /// how far the age at which it launches one strays from its field's
+  /// ageing, as a share of it either way.
+  final Fx renewalStep;
+  final Fx renewalSpread;
+
+  /// The most of its company the next round may sell, after [raised]
+  /// rounds; null once every round is raised.
+  Fx? roundShare(int raised) =>
+      raised < roundShares.length ? roundShares[raised] : null;
 }
 
-/// A rival at the start: its share of the market's customers, how far it is
-/// over the standard, its price against the market's, and the share of its
-/// revenue it spends on marketing. [rest] is everyone else, as one.
+/// A field of the software market: what its products do for customers,
+/// and so how they choose. Each is a market of its own, with its standard,
+/// its customers and its rivals.
+final class SoftwareFieldDef {
+  const SoftwareFieldDef({
+    required this.id,
+    required this.share,
+    required this.price,
+    required this.churn,
+    required this.rise,
+    required this.draw,
+    required this.reach,
+    required this.ageing,
+  });
+
+  /// Its key: `productivity`, `games`, `media` or `finance` in the
+  /// scenario; the app names it.
+  final String id;
+
+  /// Its share of the world's customers at the start, and of the most
+  /// there can be.
+  final Fx share;
+
+  /// What its customers pay against the market's average, how many of
+  /// them leave a month, how fast its standard rises, how steeply those
+  /// who change products go to the better ones, and how many people
+  /// marketing reaches: each a multiple of the market's.
+  final Fx price;
+  final Fx churn;
+  final Fx rise;
+  final Fx draw;
+  final Fx reach;
+
+  /// The years over which an IP's age doubles how hard progress on it is:
+  /// after that many years, a team builds it half as fast.
+  final int ageing;
+}
+
+/// A rival at the start: its field, its share of the world's customers,
+/// how far it is over its field's standard, its price against its field's,
+/// the share of its revenue it spends on marketing, and the years its IP
+/// has been in use. [rest] is everyone else in its field, as one.
 final class SoftwareRivalDef {
   const SoftwareRivalDef({
     required this.name,
+    required this.field,
     required this.share,
     required this.lead,
     required this.price,
     required this.marketing,
+    this.age = 0,
     this.rest = false,
   });
 
   final String name;
+
+  /// Its place in [SoftwareDef.fields].
+  final int field;
   final Fx share;
   final Fx lead;
   final Fx price;
   final Fx marketing;
+  final int age;
   final bool rest;
 }

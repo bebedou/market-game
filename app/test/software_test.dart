@@ -96,16 +96,27 @@ void main() {
     expect(game.mySoftware.single.$1.id, playerCompany);
   });
 
-  testWidgets("its page leads with four figures and the pages' index", (
-    tester,
-  ) async {
+  testWidgets("its page leads with its stage's four figures, the next "
+      "stage, its IP and the pages' index", (tester) async {
     final game = _founder();
     final software = game.mySoftware.single.$2;
     await _pumpPage(tester, game, SoftwarePage(id: software.id));
-    expect(find.text('Customers'), findsOneWidget);
-    expect(find.text('Revenue a month'), findsOneWidget);
-    expect(find.text('Cash lasts'), findsOneWidget);
-    expect(find.textContaining('on paper'), findsOneWidget);
+    expect(find.text('Start-up'), findsOneWidget);
+    expect(find.textContaining('valued on its team'), findsOneWidget);
+    for (final figure in [
+      'Cash runway',
+      'First version',
+      'Development pace',
+      'Valuation',
+    ]) {
+      expect(find.text(figure), findsOneWidget, reason: figure);
+    }
+    expect(find.textContaining('Principal risk'), findsOneWidget);
+    expect(find.text('Next stage: Scale-up'), findsOneWidget);
+    expect(find.text('Intellectual property'), findsOneWidget);
+    expect(find.text('Generation 1'), findsOneWidget);
+    expect(find.text('In development: the first version'), findsOneWidget);
+    expect(find.text('Best rival in the field'), findsOneWidget);
     expect(
       find.textContaining('from a first version that sells'),
       findsOneWidget,
@@ -113,8 +124,8 @@ void main() {
     for (final page in [
       'Product and team',
       'Customers and price',
-      'The market',
-      'Owners and funding',
+      'The field',
+      'Shareholders and funding',
     ]) {
       expect(find.widgetWithText(IndexRow, page), findsOneWidget);
     }
@@ -137,20 +148,26 @@ void main() {
     final game = _founder();
     final software = game.mySoftware.single.$2;
     await _pumpPage(tester, game, SoftwareFundingPage(id: software.id));
-    expect(find.text('Owners'), findsOneWidget);
-    expect(find.text('Worth, on paper'), findsOneWidget);
+    expect(find.text('Shareholders'), findsOneWidget);
+    expect(find.text('Valuation'), findsOneWidget);
     expect(find.text('No round yet.'), findsOneWidget);
+    expect(find.textContaining('Next round: Seed round'), findsOneWidget);
     expect(find.text('Shut down'), findsWidgets);
   });
 
-  testWidgets('the market page lists the rivals and everyone else', (
-    tester,
-  ) async {
+  testWidgets('the field page lists its rivals with their IPs, everyone '
+      'else and the other fields', (tester) async {
     final game = _founder();
     final software = game.mySoftware.single.$2;
     await _pumpPage(tester, game, SoftwareMarketPage(id: software.id));
-    expect(find.text('Halvren Systems'), findsOneWidget);
+    expect(find.text('Field: Productivity software'), findsOneWidget);
+    expect(find.text('Corvane'), findsOneWidget);
+    expect(find.text('Quellmark'), findsOneWidget);
+    expect(find.text('Halvren Systems'), findsNothing);
     expect(find.text('Everyone else'), findsOneWidget);
+    expect(find.textContaining('generation 1'), findsWidgets);
+    expect(find.text('Other fields'), findsOneWidget);
+    expect(find.text('Media and social networks'), findsOneWidget);
   });
 
   test('net worth counts a software stake at what it is worth, on paper', () {

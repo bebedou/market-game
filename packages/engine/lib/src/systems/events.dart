@@ -290,3 +290,40 @@ final class RivalFolded extends TickEvent {
 
   final SoftwareRivalId rival;
 }
+
+/// A software company's numbers earned it its next stage.
+final class SoftwareStageReached extends TickEvent {
+  const SoftwareStageReached({
+    required this.software,
+    required this.company,
+    required this.stage,
+  });
+
+  final SoftwareId software;
+  final CompanyId company;
+
+  /// Its place in `SoftwareStage`: a scale-up or a company.
+  final int stage;
+}
+
+/// A software company's next generation passed the one in use, and its
+/// product now sells it; the old one is written off.
+final class SoftwareGenerationLaunched extends TickEvent {
+  const SoftwareGenerationLaunched({
+    required this.software,
+    required this.company,
+    required this.generation,
+  });
+
+  final SoftwareId software;
+  final CompanyId company;
+  final int generation;
+}
+
+/// A rival launched a new generation of its IP.
+final class RivalRenewed extends TickEvent {
+  const RivalRenewed({required this.rival, required this.generation});
+
+  final SoftwareRivalId rival;
+  final int generation;
+}

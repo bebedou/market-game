@@ -124,6 +124,35 @@ final class JsonNode {
         _ => fail(key, 'expected a list'),
       };
 
+  /// A list of shares, rates or probabilities: decimal strings from 0 to 1.
+  List<Fx> fractions(String key) => switch (_value(key)) {
+    final List<Object?> list => [
+      for (var i = 0; i < list.length; i++)
+        switch (list[i]) {
+          final String text => _fraction('${pathOf(key)}[$i]', text),
+          _ => throw ContentException(
+            '${pathOf(key)}[$i]',
+            'expected a decimal string such as "0.05"',
+          ),
+        },
+    ],
+    null => fail(key, 'missing'),
+    _ => fail(key, 'expected a list'),
+  };
+
+  static Fx _fraction(String path, String text) {
+    final Fx value;
+    try {
+      value = Fx.parse(text);
+    } on FormatException catch (e) {
+      throw ContentException(path, e.message);
+    }
+    if (value.isNegative || value > Fx.one) {
+      throw ContentException(path, 'must be from 0 to 1');
+    }
+    return value;
+  }
+
   /// A list of whole numbers, 0 or more.
   List<int> nonNegativeInts(String key) => switch (_value(key)) {
     final List<Object?> list => [

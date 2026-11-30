@@ -7,9 +7,12 @@
 //
 //   dart run tool/software_balance.dart [--seeds 1-3] [--years 6]
 //       [--team star|strong|middle|ordinary|big] [--rivals] [--price 1.0]
+//       [--field productivity|games|media|finance] [--renew 4]
 //
-// With --price, its price is kept at that multiple of the market's usual
-// price, set on the first of each month.
+// With --price, its price is kept at that multiple of its field's usual
+// price, set on the first of each month. With --renew, a next generation
+// is started, at half the team's work, once the IP in use is that many
+// years old. Rounds sell the most the company's stage allows.
 //
 // The team is picked by people's true levels, as a player with a perfect
 // eye would: star is one level-4 engineer and two level-2s, strong a
@@ -26,6 +29,10 @@ void main(List<String> args) {
   final seeds = option('--seeds', '1-3').split('-').map(int.parse).toList();
   final years = int.parse(option('--years', '6'));
   final team = option('--team', 'star');
+  final fieldKey = option('--field', 'productivity');
+  final renew = args.contains('--renew')
+      ? int.parse(option('--renew', '4'))
+      : null;
   final priced = args.contains('--price')
       ? Fx.parse(option('--price', '1.0'))
       : null;
@@ -44,7 +51,11 @@ void main(List<String> args) {
     'big' => [for (var i = 0; i < 10; i++) (i.isEven ? 1 : 2, null)],
     _ => throw ArgumentError('unknown team $team'),
   };
-  stdout.writeln('Team: $team, $years years');
+  final fieldIndex = content.software!.fields.indexWhere(
+    (field) => field.id == fieldKey,
+  );
+  if (fieldIndex < 0) throw ArgumentError('unknown field $fieldKey');
+  stdout.writeln('Team: $team, $years years, field $fieldKey');
   for (var seed = seeds.first; seed <= seeds.last; seed++) {
     final game = Simulation.newGame(
       content,
@@ -60,6 +71,7 @@ void main(List<String> args) {
         name: 'Tessel',
         country: content.countries.first.id,
         capital: cash,
+        field: fieldIndex,
       ),
     );
     game.step();
@@ -108,10 +120,23 @@ void main(List<String> args) {
       if (view.running &&
           burn > 0 &&
           companyCash.cents < burn * 6 &&
-          !view.nextRound.number.isNegative &&
+          view.nextSeries != null &&
           view.nextRound.number <= game.today.number) {
         game.submit(
-          RaiseRound(player, software: software.id, share: Fx.parse('0.25')),
+          RaiseRound(player, software: software.id, share: view.maxRoundShare),
+        );
+      }
+      if (renew != null &&
+          view.status == SoftwareStatus.selling &&
+          view.next == null &&
+          (view.current?.days ?? 0) >= renew * 365 &&
+          game.today.isFirstOfMonth) {
+        game.submit(
+          StartGeneration(
+            player,
+            software: software.id,
+            effort: const Fx.raw(5000),
+          ),
         );
       }
       // From the first version, marketing at a third of revenue, at least
@@ -171,6 +196,8 @@ void main(List<String> args) {
           'worth ${_k(s.worth.worth).padLeft(9)} '
           'stake ${(s.stake.raw / 100).toStringAsFixed(0)}% '
           'cash ${_k(company.cash)} '
+          '${s.stage.name} gen ${s.current?.generation} '
+          'ip ${_k(s.ips.fold(Money.zero, (sum, ip) => sum + ip.book))} '
           'offer ${s.offer == null ? '-' : _k(s.offer!.price)}',
         );
         if (!s.running) break;
@@ -183,12 +210,13 @@ void main(List<String> args) {
     rows.forEach(stdout.writeln);
     if (args.contains('--rivals')) {
       final market = game.observe(player).softwareMarket!;
-      for (final rival in market.rivals) {
+      for (final rival in market.rivalsIn(fieldIndex)) {
         if (rival.customers == 0 && rival.startup) continue;
         stdout.writeln(
           '    ${rival.name.padRight(16)} ${rival.status.name.padRight(8)} '
           '${(rival.share.raw / 100).toStringAsFixed(2).padLeft(6)}% '
-          'lead ${(rival.lead.raw / 100).toStringAsFixed(1)}',
+          'lead ${(rival.lead.raw / 100).toStringAsFixed(1)} '
+          'gen ${rival.generation} age ${rival.ipDays ~/ 365}y',
         );
       }
     }

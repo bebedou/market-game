@@ -143,6 +143,14 @@ void main() {
     'terms.duties': [for (final duty in ManagerDuty.values) duty.name],
     'terms.misses': [for (final miss in MissReason.values) miss.name],
     'stocks.booksBasis': [for (final kind in ListingKind.values) kind.name],
+    'software.stages': [for (final stage in SoftwareStage.values) stage.name],
+    'software.stageBasis': [
+      for (final stage in SoftwareStage.values) stage.name,
+    ],
+    'software.risk': [for (final stage in SoftwareStage.values) stage.name],
+    'software.fields': ['productivity', 'games', 'media', 'finance'],
+    'software.fieldHints': ['productivity', 'games', 'media', 'finance'],
+    'software.series': ['s0', 's1', 's2', 's3', 's4', 'later'],
   };
 
   tearDown(() => useStrings(stringsFromFiles('en')));

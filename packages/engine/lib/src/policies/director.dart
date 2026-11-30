@@ -17,6 +17,7 @@ import '../state/districts.dart';
 import '../observation/software_view.dart' show SoftwareView;
 import '../state/factory.dart' show FactoryStatus;
 import '../state/factory_sales.dart' show TenderStatus;
+import '../state/software.dart' show SoftwareStatus;
 import '../state/store.dart';
 import '../state/talent.dart' show KeyRole;
 import 'entrepreneur_policy.dart';
@@ -66,6 +67,20 @@ const roundBelowMonths = 6;
 /// draw, for a boss growing software with a full team to take them on in
 /// that one's place: a fifth more.
 const softwareSwapGain = Fx.raw(12000);
+
+/// What a boss prices software at against its field's average: dearer
+/// harvesting, cheaper growing, cheaper still growing fast; and how far
+/// off that the price may be before they move it.
+const harvestSoftwarePrice = Fx.raw(11500);
+const growSoftwarePrice = Fx.raw(9500);
+const growFastSoftwarePrice = Fx.raw(9000);
+const softwarePriceSlack = Fx.raw(200);
+
+/// The share of its field's ageing after which a boss starts the next
+/// generation of a product's IP, and the share of the team's work they
+/// put into it.
+const renewAfter = Fx.raw(7500);
+const generationEffort = Fx.raw(5000);
 const hireCashMonths = 12;
 const hireFastCashMonths = 6;
 
@@ -272,7 +287,9 @@ List<Command> direct(
       company.retainedEarnings +
       company.balance(AccountKind.dividends) +
       company.balance(AccountKind.openingCosts) +
-      company.balance(AccountKind.depreciation);
+      company.balance(AccountKind.depreciation) +
+      company.balance(AccountKind.amortisation) +
+      company.balance(AccountKind.capitalised);
   national:
   for (final (trade, own) in growing) {
     if (earned <= Money.zero ||
@@ -1037,9 +1054,15 @@ String _spot(Command command) => switch (command) {
 ///   builds or draws [softwareSwapGain] times the weakest of their role in
 ///   that one's place;
 /// - growing fast, a round when it has less than [roundBelowMonths] of cash
-///   at its loss.
+///   at its loss, if its stage allows one;
+/// - its price, but holding: [harvestSoftwarePrice] of its field's average
+///   harvesting, [growSoftwarePrice] growing, [growFastSoftwarePrice]
+///   growing fast, moved only when more than [softwarePriceSlack] off;
+/// - but harvesting, a next generation of its IP once the one in use is
+///   [renewAfter] of its field's ageing old, with [generationEffort] of the
+///   team's work.
 /// Growing, a month the team was full with no one better, or marketing at
-/// the most, they say so. Its price stays the owner's.
+/// the most, they say so.
 void _directSoftware(
   Observation view,
   ContentDb content,
@@ -1075,6 +1098,53 @@ void _directSoftware(
       ),
     );
   }
+  final against = switch (goal) {
+    Goal.harvest => harvestSoftwarePrice,
+    Goal.hold => null,
+    Goal.grow => growSoftwarePrice,
+    Goal.growFast => growFastSoftwarePrice,
+  };
+  if (against != null) {
+    final price = software.referencePrice.times(against);
+    final gap = software.price - price;
+    final off = gap.isNegative ? -gap : gap;
+    if (off > price.times(softwarePriceSlack)) {
+      give(
+        SetSoftwarePrice(view.actor, software: software.id, price: price),
+        SoftwarePriceSet(
+          today,
+          software: software.id,
+          price: price,
+          against: against,
+        ),
+      );
+    }
+  }
+  final def = content.software;
+  final current = software.current;
+  if (def != null &&
+      goal != Goal.harvest &&
+      software.status == SoftwareStatus.selling &&
+      software.next == null &&
+      current != null) {
+    final ageing = def.fields[software.field].ageing;
+    if (current.days >= (ageing * 365 * renewAfter.raw) ~/ Fx.scale) {
+      give(
+        StartGeneration(
+          view.actor,
+          software: software.id,
+          effort: generationEffort,
+        ),
+        SoftwareGenerationStarted(
+          today,
+          software: software.id,
+          generation: current.generation + 1,
+          effort: generationEffort,
+          years: current.days ~/ 365,
+        ),
+      );
+    }
+  }
   if (growing) {
     final hired = _hireForSoftware(
       view,
@@ -1100,6 +1170,7 @@ void _directSoftware(
     }
   }
   if (goal != Goal.growFast ||
+      software.nextSeries == null ||
       software.monthProfit >= Money.zero ||
       today.number < software.nextRound.number) {
     return;

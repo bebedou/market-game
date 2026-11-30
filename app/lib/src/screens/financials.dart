@@ -400,6 +400,10 @@ class _ProfitAndLoss extends StatelessWidget {
     add(tr('financials.lines.premises'), (r) => r.premises, cost: true);
     add(tr('financials.lines.marketing'), (r) => r.marketing, cost: true);
     add(tr('financials.lines.research'), (r) => r.research, cost: true);
+    if (recent.capitalised != Money.zero ||
+        (financials.before?.capitalised ?? Money.zero) != Money.zero) {
+      add(tr('financials.lines.capitalised'), (r) => r.capitalised);
+    }
     add(
       tr('financials.lines.operatingProfit'),
       (r) => r.operating,
@@ -463,6 +467,12 @@ class _BalanceSheet extends StatelessWidget {
               tr('stocks.fixedAssets'),
               money(balance(AccountKind.fixedAssets)),
             ),
+            if (balance(AccountKind.intangibles) != Money.zero)
+              Line(
+                tr('financials.intangibles'),
+                money(balance(AccountKind.intangibles)),
+                hint: tr('financials.intangiblesHint'),
+              ),
             if (bought != Money.zero)
               Line(
                 tr('financials.storesBought'),
@@ -521,6 +531,11 @@ class _BalanceSheet extends StatelessWidget {
                       balance(AccountKind.reserves),
                 ),
               ),
+              if (balance(AccountKind.intangibles) != Money.zero)
+                Line(
+                  tr('financials.intangibles'),
+                  money(balance(AccountKind.intangibles)),
+                ),
               if (bought != Money.zero)
                 Line(tr('financials.storesBought'), money(bought)),
               Line(

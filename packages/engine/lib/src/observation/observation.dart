@@ -574,9 +574,9 @@ BusinessDeal _deal(
   String business,
 ) {
   final parts = businessParts(world, content, company, business);
-  final (:stock, :fixed, :bought) = businessBook(parts);
+  final (:stock, :fixed, :bought, :ip) = businessBook(parts);
   final (:worth, :buyer) = businessSale(world, content, parts);
-  return (book: stock + fixed + bought, worth: worth, buyer: buyer);
+  return (book: stock + fixed + bought + ip, worth: worth, buyer: buyer);
 }
 
 /// A company as its owner sees it.
@@ -662,14 +662,16 @@ final class CompanyView {
   Money get cash => balance(AccountKind.cash);
 
   /// What the company owns less what it owes, at book value: cash, stock at
-  /// cost, fittings and plants at cost less depreciation, what it paid for
-  /// stores it bought beyond those and stakes in other companies, less
-  /// unpaid bills and loans.
+  /// cost, fittings and plants at cost less depreciation, intellectual
+  /// property at cost less amortisation, what it paid for stores it bought
+  /// beyond those and stakes in other companies, less unpaid bills and
+  /// loans.
   Money get netAssets =>
       balance(AccountKind.cash) +
       balance(AccountKind.inventory) +
       balance(AccountKind.receivables) +
       balance(AccountKind.fixedAssets) +
+      balance(AccountKind.intangibles) +
       balance(AccountKind.businessAssets) +
       balance(AccountKind.investments) +
       balance(AccountKind.payables) +
@@ -700,12 +702,13 @@ final class CompanyView {
   Money get retainedEarnings =>
       netAssets + balance(AccountKind.equity) + balance(AccountKind.reserves);
 
-  /// [retainedEarnings] with fittings and plants counted as spent when
-  /// they were paid for: what owners by formula judge a company by, as
-  /// they did before the books carried fixed assets.
+  /// [retainedEarnings] with fittings, plants and intellectual property
+  /// counted as spent when they were paid for: what owners by formula judge
+  /// a company by, as they did before the books carried them.
   Money get cashRetained =>
       retainedEarnings -
       balance(AccountKind.fixedAssets) -
+      balance(AccountKind.intangibles) -
       balance(AccountKind.reserves);
 }
 

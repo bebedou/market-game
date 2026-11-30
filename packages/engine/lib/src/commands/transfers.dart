@@ -220,6 +220,7 @@ void sellSoftwareBusiness(
     market,
     software,
     SoftwareStatus.sold,
+    ledger: ledger,
     to: market.rivals[offer.rival.index],
   );
 }
@@ -318,6 +319,7 @@ void sellSoftware(
     market,
     software,
     SoftwareStatus.sold,
+    ledger: ledger,
     to: market.rivals[offer.rival.index],
   );
   company

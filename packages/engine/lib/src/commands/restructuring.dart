@@ -242,8 +242,8 @@ Refusal? _moveBusiness(
   if (parts.software != null && to != null && holdsSoftware(world, to.id)) {
     return const Refusal('hasSoftware');
   }
-  final (:stock, :fixed, :bought) = businessBook(parts);
-  final book = stock + fixed + bought;
+  final (:stock, :fixed, :bought, :ip) = businessBook(parts);
+  final book = stock + fixed + bought + ip;
   final rate = _dividendRate(world, content, command.actor);
   final way = to == null ? _Way.down : _way(world, from.id, to.id);
   if (to != null) {
@@ -286,6 +286,7 @@ Refusal? _moveBusiness(
     way,
     rate,
   );
+  _shift(world, ledger, from, receiver, AccountKind.intangibles, ip, way, rate);
   _hand(world, parts, from, receiver);
   _briefFor(receiver, from, command.business);
   return null;
@@ -416,6 +417,7 @@ const _carried = [
   AccountKind.inventory,
   AccountKind.receivables,
   AccountKind.fixedAssets,
+  AccountKind.intangibles,
   AccountKind.businessAssets,
   AccountKind.investments,
   AccountKind.payables,
@@ -606,7 +608,7 @@ Refusal? _sellBusiness(
       ..book = Money.zero;
   }
   if (parts.software case final software?) {
-    final rival = softwareBuyer(world)!;
+    final rival = softwareBuyer(world, software.field)!;
     sellSoftwareBusiness(
       world,
       ledger,

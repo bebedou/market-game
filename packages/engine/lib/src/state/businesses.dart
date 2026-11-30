@@ -153,10 +153,12 @@ List<String> businessKeysOf(
 }
 
 /// What [parts] stand at in their company's books: its shops' stock at
-/// cost, their fittings and its plants at cost less depreciation, and what
-/// was paid for shops and chains bought beyond those; software was spent,
-/// so counts nothing.
-({Money stock, Money fixed, Money bought}) businessBook(BusinessParts parts) {
+/// cost, their fittings and its plants at cost less depreciation, what was
+/// paid for shops and chains bought beyond those, and its software's IP at
+/// cost less amortisation.
+({Money stock, Money fixed, Money bought, Money ip}) businessBook(
+  BusinessParts parts,
+) {
   var stock = Money.zero;
   var fixed = Money.zero;
   var bought = Money.zero;
@@ -177,18 +179,25 @@ List<String> businessKeysOf(
   for (final factory in parts.plants) {
     fixed += factory.book;
   }
-  return (stock: stock, fixed: fixed, bought: bought);
+  final ip = parts.software?.ipBook ?? Money.zero;
+  return (stock: stock, fixed: fixed, bought: bought, ip: ip);
 }
 
-/// The biggest software rival still selling, who buys software sold on the
-/// spot; null if none.
-SoftwareRival? softwareBuyer(WorldState world) {
+/// The biggest software rival still selling in [field], who buys software
+/// of that field sold on the spot; the biggest anywhere if none sells
+/// there; null if none sells at all.
+SoftwareRival? softwareBuyer(WorldState world, int field) {
   SoftwareRival? best;
+  SoftwareRival? anywhere;
   for (final rival in world.softwareMarket?.rivals ?? const <SoftwareRival>[]) {
     if (!rival.selling || rival.rest) continue;
+    if (anywhere == null || rival.customers > anywhere.customers) {
+      anywhere = rival;
+    }
+    if (rival.field != field) continue;
     if (best == null || rival.customers > best.customers) best = rival;
   }
-  return best;
+  return best ?? anywhere;
 }
 
 /// The rival producer who buys [factory] on the spot: one of its kind in
@@ -262,7 +271,7 @@ Producer? plantBuyer(WorldState world, Factory factory) {
     if (content.software case final def?) {
       worth += softwareWorth(world, content, def, software).business;
     }
-    if (softwareBuyer(world) == null) buyer = false;
+    if (softwareBuyer(world, software.field) == null) buyer = false;
   }
   return (worth: worth, buyer: buyer);
 }

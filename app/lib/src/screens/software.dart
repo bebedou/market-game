@@ -15,7 +15,12 @@ import 'lab.dart' show PersonRow, points;
 
 /// The shares a round may sell, as choices.
 final _roundShares = [
-  for (final share in ['0.10', '0.15', '0.20', '0.25']) Fx.parse(share),
+  for (final share in ['0.05', '0.10', '0.15', '0.20', '0.25']) Fx.parse(share),
+];
+
+/// The shares of a team's work a next generation may take, as choices.
+final _efforts = [
+  for (final share in ['0.25', '0.50', '0.75', '1.00']) Fx.parse(share),
 ];
 
 /// [count] people, as a count with the language's separators.
@@ -69,6 +74,7 @@ class _StartSoftwarePageState extends State<StartSoftwarePage> {
   final _name = TextEditingController();
   final _capital = TextEditingController();
   CountryId? _country;
+  int _field = 0;
   bool _started = false;
 
   /// The company picked to start it in; a company of its own if null.
@@ -154,6 +160,31 @@ class _StartSoftwarePageState extends State<StartSoftwarePage> {
                     }),
             ),
           ],
+          if (game.view.softwareMarket case final market?) ...[
+            DropdownButtonFormField<int>(
+              initialValue: _field,
+              isExpanded: true,
+              decoration: InputDecoration(labelText: tr('software.field')),
+              items: [
+                for (final (i, field) in market.fields.indexed)
+                  DropdownMenuItem(
+                    value: i,
+                    child: Text(
+                      fieldName(field),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+              onChanged: (value) => setState(() => _field = value ?? 0),
+            ),
+            Hint(
+              tr('software.fieldHints.${market.fields[_field].key}', {
+                'customers': compactCount(market.fields[_field].customers),
+                'price': money(market.fields[_field].referencePrice),
+                'ageing': market.fields[_field].ageing,
+              }),
+            ),
+          ],
           if (content.countries.length > 1) ...[
             DropdownButtonFormField<CountryId>(
               initialValue: country,
@@ -193,6 +224,7 @@ class _StartSoftwarePageState extends State<StartSoftwarePage> {
             }),
           ),
           Hint(tr('software.howPeople')),
+          Hint(tr('software.howStages')),
           Hint(tr('software.howMoney')),
           const SizedBox(height: 8),
           Align(
@@ -207,6 +239,7 @@ class _StartSoftwarePageState extends State<StartSoftwarePage> {
                           country: country,
                           capital: capital,
                           company: home?.id,
+                          field: _field,
                         ),
                       );
                       setState(() => _started = true);
@@ -225,9 +258,12 @@ class _StartSoftwarePageState extends State<StartSoftwarePage> {
   }
 }
 
-/// A software company's page, the owner's layout B: four headline figures
-/// and the race against the standard, then pages for the product and team,
-/// customers and price, the market, and owners and funding.
+/// A software company's page, the owner's layout C of 2026-11-29, with the
+/// IP register of layout B: its stage, the four figures that stage is
+/// judged on and its principal risk, what the next stage asks, its
+/// intellectual property against the best rival's, the race against the
+/// standard, then pages for the product and team, customers and price, its
+/// field, and owners and funding.
 class SoftwarePage extends StatelessWidget {
   const SoftwarePage({super.key, required this.id});
 
@@ -241,93 +277,35 @@ class SoftwarePage extends StatelessWidget {
     final (company, software) = found;
     final theme = Theme.of(context);
     final ledger = Ledger.of(context);
-    final runway = _runway(company, software);
     final market = game.view.softwareMarket!;
-    final rivals = market.rivals
+    final field = market.fields[software.field];
+    final rivals = market
+        .rivalsIn(software.field)
         .where((r) => r.status != RivalStatus.folded && !r.rest)
         .length;
     final team = game.teamOf(software);
+    final stage = software.stage;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Section(
           title: software.name,
           mark: ledger.software,
+          trailing: software.running
+              ? Stamp(stageName(stage), color: ledger.software)
+              : null,
           children: [
+            Hint(
+              tr('software.fieldLine', {
+                'field': fieldName(field),
+                'country': game.content.countries[software.country.index].name,
+              }),
+            ),
             Hint(softwareStatus(software)),
             if (software.running) ...[
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: StatTile(
-                      icon: Icons.people_outline,
-                      label: tr('software.customers'),
-                      value: Text(compactCount(software.customers)),
-                      trend: software.growth > Fx.zero
-                          ? tr('software.growthYear', {
-                              'growth': percent(software.growth, decimals: 0),
-                            })
-                          : null,
-                      trendSign: software.growth.raw.sign,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: StatTile(
-                      icon: Icons.payments_outlined,
-                      label: tr('software.revenue'),
-                      value: Text(compactMoney(software.revenue)),
-                      trend: tr('software.profitLine', {
-                        'profit': compactMoney(software.monthProfit),
-                      }),
-                      trendSign: software.monthProfit.cents.sign,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: StatTile(
-                      icon: Icons.hourglass_bottom,
-                      label: tr('software.runway'),
-                      value: Text(
-                        runway == null
-                            ? tr('software.runwayProfitable')
-                            : tr('software.runwayMonths', {'count': runway}),
-                      ),
-                      color: runway != null && runway < 6 ? ledger.loss : null,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: StatTile(
-                      icon: Icons.pie_chart_outline,
-                      label: tr('software.yourShare', {
-                        'stake': percent(software.stake, decimals: 0),
-                      }),
-                      value: Text(compactMoney(software.yourWorth)),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              RaceChart(software: software),
-              Hint(
-                software.status == SoftwareStatus.building
-                    ? tr('software.buildingLine', {
-                        'gap': points(software.toLaunch).replaceAll('+', ''),
-                      })
-                    : tr('software.aheadLine', {
-                        'lead': points(software.lead),
-                        'rival': points(
-                          software.history.lastOrNull?.bestRival ?? Fx.zero,
-                        ),
-                      }),
-              ),
+              Hint(tr('software.stageBasis.${stage.name}')),
+              _StageFigures(company: company, software: software),
+              Hint(tr('software.risk.${stage.name}')),
             ],
             IndexRow(
               title: tr('software.productAndTeam'),
@@ -354,8 +332,9 @@ class SoftwarePage extends StatelessWidget {
             IndexRow(
               title: tr('software.theMarket'),
               subtitle: tr('software.theMarketSub', {
+                'field': fieldName(field),
                 'rivals': rivals,
-                'customers': compactCount(market.customers),
+                'customers': compactCount(field.customers),
               }),
               onTap: () => context.openPage(
                 tr('software.theMarket'),
@@ -375,6 +354,9 @@ class SoftwarePage extends StatelessWidget {
             ),
           ],
         ),
+        if (software.running && stage != SoftwareStage.company)
+          _NextStage(software: software),
+        if (software.running) _IpRegister(software: software, field: field),
         if (!software.running)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -388,6 +370,326 @@ class SoftwarePage extends StatelessWidget {
               ).where((each) => each.kind == BusinessKind.software).firstOrNull
               case final business?)
             MoveOrSellSection(company: company, business: business),
+      ],
+    );
+  }
+}
+
+/// The name of [stage], as a label.
+String stageName(SoftwareStage stage) => tr('software.stages.${stage.name}');
+
+/// The name of [field] of the software market.
+String fieldName(FieldView field) => tr('software.fields.${field.key}');
+
+/// The name of funding round [series]: the seed round, Series A and so on.
+String seriesName(int series) => series < 5
+    ? tr('software.series.s$series')
+    : tr('software.series.later', {'count': series + 1});
+
+/// [days] as years, to one decimal.
+String yearsText(int days) {
+  final tenths = days * 10 ~/ 365;
+  return tr('software.years', {
+    'years': '${tenths ~/ 10}${tr('format.decimal')}${tenths % 10}',
+  });
+}
+
+/// The four figures [software]'s stage is judged on.
+class _StageFigures extends StatelessWidget {
+  const _StageFigures({required this.company, required this.software});
+
+  final CompanyView company;
+  final SoftwareView software;
+
+  @override
+  Widget build(BuildContext context) {
+    final ledger = Ledger.of(context);
+    final worth = software.worth;
+    final runway = _runway(company, software);
+    final valuation = StatTile(
+      icon: Icons.account_balance_outlined,
+      label: tr('software.valuation'),
+      value: Text(compactMoney(worth.worth)),
+      trend: tr('software.yourStake', {
+        'stake': percent(software.stake, decimals: 0),
+        'value': compactMoney(software.yourWorth),
+      }),
+    );
+    final runwayTile = StatTile(
+      icon: Icons.hourglass_bottom,
+      label: tr('software.runway'),
+      value: Text(
+        runway == null
+            ? tr('software.runwayProfitable')
+            : tr('software.runwayMonths', {'count': runway}),
+      ),
+      color: runway != null && runway < 6 ? ledger.loss : null,
+    );
+    final revenue = StatTile(
+      icon: Icons.payments_outlined,
+      label: tr('software.revenueYear'),
+      value: Text(compactMoney(worth.yearRevenue)),
+      trend: tr('software.profitMonth', {
+        'profit': compactMoney(software.monthProfit),
+      }),
+      trendSign: software.monthProfit.cents.sign,
+    );
+    final growth = StatTile(
+      icon: Icons.trending_up,
+      label: tr('software.growthYearLabel'),
+      value: Text(percent(software.growth, decimals: 0)),
+      trendSign: software.growth.raw.sign,
+    );
+    final List<Widget> tiles = switch (software.stage) {
+      SoftwareStage.startUp when software.status == SoftwareStatus.building => [
+        runwayTile,
+        StatTile(
+          icon: Icons.flag_outlined,
+          label: tr('software.firstVersion'),
+          value: Text(switch (software.monthsToLaunch) {
+            final months? => tr('software.inMonths', {'count': months}),
+            null => tr('software.notAtThisPace'),
+          }),
+        ),
+        StatTile(
+          icon: Icons.speed,
+          label: tr('software.developmentPace'),
+          value: Text(
+            tr('software.paceValue', {'pace': _pointsText(software.pace)}),
+          ),
+          trend: tr('software.standardPace', {
+            'pace': _pointsText(software.rise),
+          }),
+          trendSign: (software.pace - software.rise).raw.sign,
+        ),
+        valuation,
+      ],
+      SoftwareStage.startUp => [runwayTile, revenue, growth, valuation],
+      SoftwareStage.scaleUp => [
+        revenue,
+        growth,
+        StatTile(
+          icon: Icons.local_fire_department_outlined,
+          label: tr('software.burnMultiple'),
+          value: Text(switch (software.burnMultiple) {
+            final multiple? => fxText(multiple),
+            null => '—',
+          }),
+          trend: tr('software.burnMultipleHint'),
+          color: (software.burnMultiple ?? Fx.zero) > Fx.fromInt(2)
+              ? ledger.loss
+              : null,
+        ),
+        valuation,
+      ],
+      SoftwareStage.company => [
+        StatTile(
+          icon: Icons.payments_outlined,
+          label: tr('software.profitYear'),
+          value: Text(compactMoney(worth.yearProfit)),
+          trendSign: worth.yearProfit.cents.sign,
+        ),
+        StatTile(
+          icon: Icons.percent,
+          label: tr('software.operatingMargin'),
+          value: Text(switch (_margin(software)) {
+            final margin? => percent(margin, decimals: 0),
+            null => '—',
+          }),
+        ),
+        growth,
+        valuation,
+      ],
+    };
+    return Column(
+      children: [
+        for (var i = 0; i < tiles.length; i += 2) ...[
+          if (i > 0) const SizedBox(height: 8),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: tiles[i]),
+              const SizedBox(width: 12),
+              Expanded(child: tiles[i + 1]),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// [software]'s profit over its revenue in its last twelve months, from
+/// its record; null with no revenue.
+Fx? _margin(SoftwareView software) {
+  final history = software.history;
+  final from = history.length > 12 ? history.length - 12 : 0;
+  var revenue = Money.zero;
+  var profit = Money.zero;
+  for (var i = from; i < history.length; i++) {
+    revenue += history[i].revenue;
+    profit += history[i].profit;
+  }
+  if (revenue <= Money.zero) return null;
+  return Fx.raw(profit.cents * Fx.scale ~/ revenue.cents);
+}
+
+/// What [software]'s next stage asks, each test met or not yet.
+class _NextStage extends StatelessWidget {
+  const _NextStage({required this.software});
+
+  final SoftwareView software;
+
+  @override
+  Widget build(BuildContext context) {
+    final test = software.test;
+    final scaling = software.stage == SoftwareStage.scaleUp;
+    final next = scaling ? SoftwareStage.company : SoftwareStage.scaleUp;
+    return Section(
+      title: tr('software.nextStage', {'stage': stageName(next)}),
+      children: [
+        if (!scaling)
+          _TestLine(
+            label: tr('software.revenueYear'),
+            value: tr('software.ofNeeded', {
+              'now': compactMoney(software.worth.yearRevenue),
+              'needed': compactMoney(test.scaleUpRevenue),
+            }),
+            met: software.worth.yearRevenue >= test.scaleUpRevenue,
+          )
+        else ...[
+          _TestLine(
+            label: tr('software.monthsInProfit'),
+            value: tr('software.ofNeeded', {
+              'now': test.monthsInProfit,
+              'needed': test.companyMonths,
+            }),
+            met: test.monthsInProfit >= test.companyMonths,
+          ),
+          _TestLine(
+            label: tr('software.growthUnder', {
+              'growth': percent(test.companyGrowth, decimals: 0),
+            }),
+            value: percent(software.growth, decimals: 0),
+            met: software.growth < test.companyGrowth,
+          ),
+          Hint(tr('software.orListed')),
+        ],
+      ],
+    );
+  }
+}
+
+/// A test of the next stage: its figure, and a stamp until it is met.
+class _TestLine extends StatelessWidget {
+  const _TestLine({
+    required this.label,
+    required this.value,
+    required this.met,
+  });
+
+  final String label;
+  final String value;
+  final bool met;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(child: Line(label, value)),
+      const SizedBox(width: 8),
+      met
+          ? Stamp(tr('software.met'), color: Ledger.of(context).gain)
+          : Stamp(tr('software.notYet')),
+    ],
+  );
+}
+
+/// [software]'s intellectual property, generation by generation, against
+/// the best rival's in [field], then the race against the standard.
+class _IpRegister extends StatelessWidget {
+  const _IpRegister({required this.software, required this.field});
+
+  final SoftwareView software;
+  final FieldView field;
+
+  @override
+  Widget build(BuildContext context) {
+    final current = software.current;
+    final next = software.next;
+    final best = software.bestRival;
+    final ageing = field.ageing * 365;
+    return Section(
+      title: tr('software.ipTitle'),
+      children: [
+        for (final ip in software.ips)
+          Row(
+            children: [
+              Expanded(
+                child: Line(
+                  tr('software.generation', {'generation': ip.generation}),
+                  tr('software.ipLine', {
+                    'lead': points(ip.lead),
+                    'age': yearsText(ip.days),
+                    'book': compactMoney(ip.book),
+                  }),
+                  hint: switch (ip.status) {
+                    IpStatus.inUse => tr('software.ipInUse', {
+                      'date': shortDate(ip.launchedOn ?? ip.started),
+                    }),
+                    _ when software.status == SoftwareStatus.selling => tr(
+                      'software.ipNext',
+                      {'effort': percent(software.effort, decimals: 0)},
+                    ),
+                    _ => tr('software.ipFirst'),
+                  },
+                ),
+              ),
+              if (ip.status == IpStatus.inUse && ip.days >= ageing) ...[
+                const SizedBox(width: 8),
+                Stamp(tr('software.ageingStamp')),
+              ],
+            ],
+          ),
+        if (next != null && current != null)
+          Hint(switch (software.monthsToPass) {
+            final months? => tr('software.passesIn', {
+              'generation': current.generation,
+              'count': months,
+            }),
+            null => tr('software.notGaining', {
+              'generation': current.generation,
+            }),
+          }),
+        if (best != null)
+          Line(
+            tr('software.bestRival'),
+            tr('software.bestRivalLine', {
+              'name': best.name,
+              'lead': points(best.lead),
+              'generation': best.generation,
+              'age': yearsText(best.ipDays),
+            }),
+          ),
+        const SizedBox(height: 8),
+        RaceChart(software: software),
+        Hint(
+          software.status == SoftwareStatus.building
+              ? tr('software.buildingLine', {
+                  'gap': points(software.toLaunch).replaceAll('+', ''),
+                })
+              : tr('software.aheadLine', {
+                  'lead': points(software.lead),
+                  'rival': points(
+                    software.history.lastOrNull?.bestRival ?? Fx.zero,
+                  ),
+                }),
+        ),
+        Hint(
+          tr('software.ipHint', {
+            'years': context.game.content.software!.ipLifeYears,
+            'ageing': field.ageing,
+          }),
+        ),
       ],
     );
   }
@@ -559,6 +861,8 @@ class SoftwareProductPage extends StatelessWidget {
             Hint(tr('software.productHint')),
           ],
         ),
+        if (software.status == SoftwareStatus.selling)
+          _GenerationSection(software: software),
         Section(
           title: tr('software.team', {
             'count': game.teamOf(software),
@@ -813,7 +1117,9 @@ class SoftwareCustomersPage extends StatelessWidget {
   }
 }
 
-/// The world market: its size, its price and every rival's share.
+/// The product's field of the software market: its size, its price, how
+/// its standard and IPs move, every rival's share there with its IP's
+/// generation and age, and the other fields beside it.
 class SoftwareMarketPage extends StatelessWidget {
   const SoftwareMarketPage({super.key, required this.id});
 
@@ -824,45 +1130,82 @@ class SoftwareMarketPage extends StatelessWidget {
     final game = context.game;
     final market = game.view.softwareMarket!;
     final mine = game.softwareWith(id)?.$2;
+    final at = mine?.field ?? 0;
+    final field = market.fields[at];
     final rows =
-        <({String name, int customers, Fx lead, Money price, String? tag})>[
-          for (final rival in market.rivals)
-            if (rival.status != RivalStatus.folded)
+        <
+            ({
+              String name,
+              int customers,
+              Fx lead,
+              Money price,
+              String? tag,
+              String? ip,
+            })
+          >[
+            for (final rival in market.rivalsIn(at))
+              if (rival.status != RivalStatus.folded)
+                (
+                  name: rival.rest ? tr('software.everyoneElse') : rival.name,
+                  customers: rival.customers,
+                  lead: rival.lead,
+                  price: rival.price,
+                  tag: rival.status == RivalStatus.building
+                      ? tr('software.buildingTag')
+                      : rival.startup
+                      ? tr('software.startupTag')
+                      : null,
+                  ip: rival.rest
+                      ? null
+                      : tr('software.rivalIp', {
+                          'generation': rival.generation,
+                          'age': yearsText(rival.ipDays),
+                        }),
+                ),
+            if (mine != null && mine.status == SoftwareStatus.selling)
               (
-                name: rival.rest ? tr('software.everyoneElse') : rival.name,
-                customers: rival.customers,
-                lead: rival.lead,
-                price: rival.price,
-                tag: rival.status == RivalStatus.building
-                    ? tr('software.buildingTag')
-                    : rival.startup
-                    ? tr('software.startupTag')
-                    : null,
+                name: tr('software.you', {'name': mine.name}),
+                customers: mine.customers,
+                lead: mine.lead,
+                price: mine.price,
+                tag: null,
+                ip: switch (mine.current) {
+                  final ip? => tr('software.rivalIp', {
+                    'generation': ip.generation,
+                    'age': yearsText(ip.days),
+                  }),
+                  null => null,
+                },
               ),
-          if (mine != null && mine.status == SoftwareStatus.selling)
-            (
-              name: tr('software.you', {'name': mine.name}),
-              customers: mine.customers,
-              lead: mine.lead,
-              price: mine.price,
-              tag: null,
-            ),
-        ]..sort((a, b) {
-          final byCustomers = b.customers.compareTo(a.customers);
-          return byCustomers != 0 ? byCustomers : a.name.compareTo(b.name);
-        });
+          ]
+          ..sort((a, b) {
+            final byCustomers = b.customers.compareTo(a.customers);
+            return byCustomers != 0 ? byCustomers : a.name.compareTo(b.name);
+          });
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Section(
-          title: tr('software.marketTitle'),
+          title: tr('software.fieldTitle', {'field': fieldName(field)}),
           children: [
+            Line(tr('software.marketCustomers'), compactCount(field.customers)),
+            Line(tr('software.worldShare'), percent(field.share, decimals: 0)),
+            Line(tr('software.averagePrice'), money(field.referencePrice)),
             Line(
-              tr('software.marketCustomers'),
-              compactCount(market.customers),
+              tr('software.standardRise'),
+              tr('software.paceValue', {'pace': _pointsText(field.rise)}),
             ),
-            Line(tr('software.averagePrice'), money(market.referencePrice)),
-            Hint(tr('software.standardRises')),
+            Line(
+              tr('software.ipAgeing'),
+              tr('software.ipAgeingValue', {'years': field.ageing}),
+            ),
+            Hint(
+              tr('software.fieldHints.${field.key}', {
+                'customers': compactCount(field.customers),
+                'price': money(field.referencePrice),
+                'ageing': field.ageing,
+              }),
+            ),
           ],
         ),
         Section(
@@ -872,12 +1215,27 @@ class SoftwareMarketPage extends StatelessWidget {
               Line(
                 [row.name, ?row.tag].join(' · '),
                 tr('software.rivalLine', {
-                  'share': share(row.customers, market.customers),
+                  'share': share(row.customers, field.customers),
                   'lead': points(row.lead),
                   'price': money(row.price),
                 }),
+                hint: row.ip,
               ),
             Hint(tr('software.marketHint2')),
+          ],
+        ),
+        Section(
+          title: tr('software.otherFields'),
+          children: [
+            for (final (i, other) in market.fields.indexed)
+              if (i != at)
+                Line(
+                  fieldName(other),
+                  tr('software.otherFieldLine', {
+                    'customers': compactCount(other.customers),
+                    'price': money(other.referencePrice),
+                  }),
+                ),
           ],
         ),
       ],
@@ -923,16 +1281,32 @@ class SoftwareFundingPage extends StatelessWidget {
             const SizedBox(height: 8),
             Line(tr('software.worth'), compactMoney(worth.worth), strong: true),
             Line(tr('software.yours'), compactMoney(software.yourWorth)),
-            Hint(
-              worth.yearRevenue.times(worth.multiple) >= worth.team
-                  ? tr('software.worthRevenue', {
-                      'revenue': compactMoney(worth.yearRevenue),
-                      'multiple': fxText(worth.multiple),
-                    })
-                  : tr('software.worthTeam', {
-                      'team': compactMoney(worth.team),
-                    }),
-            ),
+            Hint(switch (software.stage) {
+              SoftwareStage.startUp
+                  when worth.yearRevenue.times(worth.multiple) <
+                      worth.team + worth.ip =>
+                tr('software.worthTeam', {
+                  'team': compactMoney(worth.team),
+                  'ip': compactMoney(worth.ip),
+                }),
+              SoftwareStage.company => tr('software.worthProfit', {
+                'profit': compactMoney(worth.yearProfit),
+                'multiple': fxText(worth.profitMultiple),
+                'revenue': compactMoney(worth.yearRevenue),
+                'floor': fxText(game.content.software!.minMultiple),
+              }),
+              _ when worth.yearRevenue.times(worth.multiple) < worth.team => tr(
+                'software.worthTeamOnly',
+                {'team': compactMoney(worth.team)},
+              ),
+              _ => tr('software.worthRevenue', {
+                'revenue': compactMoney(worth.yearRevenue),
+                'multiple': fxText(worth.multiple),
+              }),
+            }),
+            if (software.stage == SoftwareStage.company &&
+                software.stageSince.number + 365 > game.today.number)
+              Hint(tr('software.worthPhase')),
           ],
         ),
         if (offer != null)
@@ -981,19 +1355,31 @@ class SoftwareFundingPage extends StatelessWidget {
             if (software.rounds.isEmpty) Hint(tr('software.noRounds')),
             for (final round in software.rounds)
               Line(
-                shortDate(round.day),
+                seriesName(round.series),
                 tr('software.roundLine', {
                   'money': compactMoney(round.money),
                   'share': percent(round.share, decimals: 0),
+                  'value': compactMoney(round.value),
                 }),
+                hint: shortDate(round.day),
               ),
-            Hint(
-              tr('software.raiseHint', {
-                'max': percent(software.maxRoundShare, decimals: 0),
-                'months': game.content.software!.roundMonths,
+            if (software.nextSeries case final series?)
+              Hint(
+                tr('software.raiseHint', {
+                  'series': seriesName(series),
+                  'max': percent(software.maxRoundShare, decimals: 0),
+                  'months': game.content.software!.roundMonths,
+                }),
+              )
+            else
+              Hint(switch (software.stage) {
+                SoftwareStage.company => tr('software.noRoundsCompany'),
+                SoftwareStage.startUp => tr('software.noRoundsStartUp'),
+                SoftwareStage.scaleUp => tr('software.noRoundsLeft'),
               }),
-            ),
-            if (soon)
+            if (software.nextSeries == null)
+              const SizedBox.shrink()
+            else if (soon)
               Hint(
                 tr('software.nextRound', {
                   'date': shortDate(software.nextRound),
@@ -1097,5 +1483,90 @@ class SoftwareFundingPage extends StatelessWidget {
       action: tr('software.shutDown'),
     );
     if (ok) game.submit(ShutDownSoftware(game.player, software: software.id));
+  }
+}
+
+/// The next generation of [software]'s IP: starting one, or the share of
+/// the team's work the one being built takes.
+class _GenerationSection extends StatelessWidget {
+  const _GenerationSection({required this.software});
+
+  final SoftwareView software;
+
+  @override
+  Widget build(BuildContext context) {
+    final game = context.game;
+    final def = game.content.software!;
+    final next = software.next;
+    final current = software.current;
+    final starting = game.pending.any(
+      (command) =>
+          command is StartGeneration && command.software == software.id,
+    );
+    final setting = game.pending
+        .whereType<SetGenerationEffort>()
+        .where((command) => command.software == software.id)
+        .lastOrNull;
+    final effort = setting?.effort ?? software.effort;
+    return Section(
+      title: tr('software.nextGeneration'),
+      children: [
+        if (next == null) ...[
+          Hint(
+            tr('software.startGenerationHint', {
+              'gap': points(def.generationGap).replaceAll('+', ''),
+            }),
+          ),
+          if (starting)
+            Hint(tr('software.generationStarting'))
+          else
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final share in _efforts)
+                  if (share < Fx.one)
+                    OutlinedButton(
+                      onPressed: () => game.submit(
+                        StartGeneration(
+                          game.player,
+                          software: software.id,
+                          effort: share,
+                        ),
+                      ),
+                      child: Text(
+                        tr('software.startWith', {
+                          'generation': (current?.generation ?? 0) + 1,
+                          'effort': percent(share, decimals: 0),
+                        }),
+                      ),
+                    ),
+              ],
+            ),
+        ] else ...[
+          Line(
+            tr('software.effort'),
+            percent(effort, decimals: 0),
+            hint: tr('software.effortHint'),
+          ),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final share in [Fx.zero, ..._efforts])
+                if (share != effort)
+                  OutlinedButton(
+                    onPressed: () => game.submit(
+                      SetGenerationEffort(
+                        game.player,
+                        software: software.id,
+                        effort: share,
+                      ),
+                    ),
+                    child: Text(percent(share, decimals: 0)),
+                  ),
+            ],
+          ),
+        ],
+      ],
+    );
   }
 }

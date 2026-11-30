@@ -1,6 +1,7 @@
 import '../accounting/ledger.dart';
 import '../content/content_db.dart';
 import '../content/software_def.dart';
+import '../core/calendar.dart';
 import '../core/exp_neg.dart';
 import '../core/fx.dart';
 import '../core/ids.dart';
@@ -65,11 +66,19 @@ Fx softwareBuildPower(
 ], def.decay);
 
 /// The level a month of [power]'s work adds to a product [lead] ahead of
-/// the standard: less the further ahead it is.
-Fx softwareProgress(SoftwareDef def, Fx power, Fx lead) {
+/// the standard: less the further ahead it is, and the older its IP, as
+/// [age] (see `ageFactor`) has it.
+Fx softwareProgress(SoftwareDef def, Fx power, Fx lead, {Fx age = Fx.one}) {
   final ahead = lead > Fx.zero ? lead : Fx.zero;
-  return (power * def.progress).div(Fx.one + def.hardness * ahead);
+  return (power * def.progress).div((Fx.one + def.hardness * ahead) * age);
 }
+
+/// How many days [ip] has been in use by [today]: none while it is being
+/// built, so a first version or a next generation builds on a new IP.
+int ipAge(SoftwareIp ip, Day today) => switch (ip.launchedOn) {
+  final launched? => today.number - launched.number,
+  null => 0,
+};
 
 /// What designers of [power] add to a product, as lead.
 Fx softwareAppeal(SoftwareDef def, Fx power) => power * def.appeal;
@@ -85,9 +94,9 @@ Fx expSigned(Fx x, Fx limit) {
 }
 
 /// How strongly a product [edge] ahead (its lead and its appeal) draws the
-/// customers who change products.
-Fx softwarePull(SoftwareDef def, Fx edge) {
-  var x = def.draw * edge;
+/// customers in [field] who change products.
+Fx softwarePull(SoftwareDef def, int field, Fx edge) {
+  var x = def.draw * def.fields[field].draw * edge;
   if (x > def.drawCap) x = def.drawCap;
   if (x < def.drawFloor) x = def.drawFloor;
   return x.isNegative ? expNeg(-x) : Fx.one.div(expNeg(x));
@@ -103,36 +112,53 @@ Fx _priceRatio(Money price, Money reference) {
   return ratio;
 }
 
-/// How a product at [price] draws against one at the market's [reference].
+/// How a product at [price] draws against one at its field's
+/// [reference]: in proportion to how much cheaper it is, as far as
+/// [SoftwareDef.priceElasticity] has it, and never less than a tenth.
 Fx softwarePriceDraw(SoftwareDef def, Money price, Money reference) {
   final cheaper = Fx.one.div(_priceRatio(price, reference));
-  var draw = Fx.one;
-  for (var i = 0; i < def.priceElasticity; i++) {
-    draw = draw * cheaper;
-  }
-  return draw;
+  final draw = Fx.one + def.priceElasticity * (cheaper - Fx.one);
+  return draw < const Fx.raw(1000) ? const Fx.raw(1000) : draw;
 }
 
-/// The share of its customers a product [edge] ahead at [price] loses a
-/// month.
-Fx softwareChurn(SoftwareDef def, Fx edge, Money price, Money reference) {
+/// The share of its customers a product in [field] [edge] ahead at [price]
+/// loses a month: more at a price over its field's, by the square root of
+/// how far over.
+Fx softwareChurn(
+  SoftwareDef def,
+  int field,
+  Fx edge,
+  Money price,
+  Money reference,
+) {
   final kept = expSigned(-(def.churnSteepness * edge), Fx.fromInt(3));
-  var churn = def.churn * kept * _priceRatio(price, reference);
+  final dearer = Fx.raw(isqrt(_priceRatio(price, reference).raw * Fx.scale));
+  var churn = def.churn * def.fields[field].churn * kept * dearer;
   if (churn < def.minChurn) churn = def.minChurn;
   if (churn > def.maxChurn) churn = def.maxChurn;
   return churn;
 }
 
-/// How many people a product reaches a month spending [marketing]: each
-/// euro more reaches fewer.
-int softwareReach(SoftwareDef def, Money marketing) => marketing > Money.zero
-    ? isqrt(marketing.cents) * isqrt(def.marketingScale.cents)
+/// How many people a product in [field] reaches a month spending
+/// [marketing]: each euro more reaches fewer.
+int softwareReach(SoftwareDef def, int field, Money marketing) =>
+    marketing > Money.zero
+    ? mulDivRound(
+        isqrt(marketing.cents) * isqrt(def.marketingScale.cents),
+        def.fields[field].reach.raw,
+        Fx.scale,
+      )
     : 0;
 
-/// How strongly a product [edge] ahead at [price] draws those choosing:
-/// its pull times its price's draw.
-Fx softwareDraw(SoftwareDef def, Fx edge, Money price, Money reference) =>
-    softwarePull(def, edge) * softwarePriceDraw(def, price, reference);
+/// How strongly a product in [field] [edge] ahead at [price] draws those
+/// choosing: its pull times its price's draw.
+Fx softwareDraw(
+  SoftwareDef def,
+  int field,
+  Fx edge,
+  Money price,
+  Money reference,
+) => softwarePull(def, field, edge) * softwarePriceDraw(def, price, reference);
 
 /// A product of the software market as the month's turn weighs it: its
 /// customers, its edge (its lead and its appeal), its price and its
@@ -146,13 +172,15 @@ typedef SoftwareProduct = ({
 });
 
 /// Every product of [world]'s software market, rivals then players', at
-/// the market's [reference] price.
+/// [field]'s [reference] price: those of other fields don't sell in it.
 List<SoftwareProduct> softwareProducts(
   WorldState world,
   SoftwareDef def,
+  int field,
   Money reference,
 ) {
   final market = world.softwareMarket!;
+  final standard = market.fields[field].standard;
   final SoftwareProduct none = (
     customers: 0,
     edge: Fx.zero,
@@ -162,10 +190,10 @@ List<SoftwareProduct> softwareProducts(
   );
   return [
     for (final rival in market.rivals)
-      rival.selling
+      rival.selling && rival.field == field
           ? (
               customers: rival.customers,
-              edge: rival.level - market.standard + rival.appeal,
+              edge: rival.level - standard + rival.appeal,
               price: reference.times(rival.price),
               marketing:
                   reference
@@ -176,12 +204,12 @@ List<SoftwareProduct> softwareProducts(
             )
           : none,
     for (final software in world.software)
-      software.status == SoftwareStatus.selling
+      software.status == SoftwareStatus.selling && software.field == field
           ? (
               customers: software.customers,
               edge:
                   software.level -
-                  market.standard +
+                  standard +
                   softwareAppeal(
                     def,
                     softwarePower(world, def, software.id, KeyRole.designer),
@@ -194,10 +222,11 @@ List<SoftwareProduct> softwareProducts(
   ];
 }
 
-/// What the selling [products]' customers use draws on average, each
-/// counted by its customers; one in a market without any.
+/// What the selling [products]' customers in [field] use draws on
+/// average, each counted by its customers; one in a field without any.
 Fx softwareUsualOf(
   SoftwareDef def,
+  int field,
   List<SoftwareProduct> products,
   Money reference,
 ) {
@@ -209,7 +238,13 @@ Fx softwareUsualOf(
   var usual = 0;
   for (final product in products) {
     if (!product.selling) continue;
-    final draw = softwareDraw(def, product.edge, product.price, reference);
+    final draw = softwareDraw(
+      def,
+      field,
+      product.edge,
+      product.price,
+      reference,
+    );
     usual += partsOf(product.customers, all) * draw.raw;
   }
   final mean = Fx.raw(usual ~/ 100000);
@@ -227,9 +262,9 @@ int softwareWon(SoftwareDef def, int reach, Fx draw, Fx usual) {
   return mulDivRound(reach, carried, Fx.scale) ~/ def.reachPerCustomer;
 }
 
-/// What a customer pays a month on average, at today's prices.
-Money softwareReferencePrice(WorldState world, SoftwareDef def) =>
-    def.price.times(world.macro.priceIndex);
+/// What a customer in [field] pays a month on average, at today's prices.
+Money softwareReferencePrice(WorldState world, SoftwareDef def, int field) =>
+    def.price.times(def.fields[field].price).times(world.macro.priceIndex);
 
 /// What the economy's demand stands at for the world market: the shared
 /// cycle's regime, or the first country's.
@@ -286,24 +321,36 @@ Money softwareOffice(WorldState world, SoftwareDef def, Software software) =>
         .timesInt(softwarePeople(world, software.id).length)
         .times(world.macroOf(software.country).priceIndex);
 
-/// The lead of the best rival selling, or zero if none is.
-Fx bestRivalLead(SoftwareMarket market) {
-  Fx? best;
+/// The best rival selling in [field], by its lead; null if none is.
+SoftwareRival? bestRival(SoftwareMarket market, int field) {
+  SoftwareRival? best;
   for (final rival in market.rivals) {
-    if (!rival.selling || rival.rest) continue;
-    final lead = rival.level - market.standard;
-    if (best == null || lead > best) best = lead;
+    if (!rival.selling || rival.rest || rival.field != field) continue;
+    if (best == null || rival.level > best.level) best = rival;
   }
-  return best ?? Fx.zero;
+  return best;
 }
 
-/// The software market's yearly growth in customers in a normal year, with
+/// The lead of the best rival selling in [field], or zero if none is.
+Fx bestRivalLead(SoftwareMarket market, int field) =>
+    switch (bestRival(market, field)) {
+      final rival? => rival.level - market.fields[field].standard,
+      null => Fx.zero,
+    };
+
+/// [field]'s yearly growth in customers in a normal year, with
 /// [customers] already: [SoftwareDef.growth] slowing in proportion as they
-/// fill the market's [SoftwareDef.ceiling], none at or past it.
-Fx softwareTrend(SoftwareDef def, int customers) {
-  if (customers >= def.ceiling) return Fx.zero;
+/// fill its share of the market's [SoftwareDef.ceiling], none at or past
+/// it.
+Fx softwareTrend(SoftwareDef def, int field, int customers) {
+  final ceiling = mulDivRound(
+    def.ceiling,
+    def.fields[field].share.raw,
+    Fx.scale,
+  );
+  if (ceiling <= 0 || customers >= ceiling) return Fx.zero;
   return def.growth *
-      Fx.raw(mulDivRound(def.ceiling - customers, Fx.scale, def.ceiling));
+      Fx.raw(mulDivRound(ceiling - customers, Fx.scale, ceiling));
 }
 
 /// [software]'s yearly growth in customers, from its record: against a
@@ -331,22 +378,40 @@ typedef SoftwareWorth = ({
   /// The whole company: its business plus its cash, less what it owes.
   Money worth,
 
-  /// Its business alone: a year's revenue at its multiple, or its team.
+  /// Its business alone, as its stage has investors value it.
   Money business,
 
   /// A year of what its customers pay now.
   Money yearRevenue,
   Fx growth,
+
+  /// What a year's revenue is multiplied by.
   Fx multiple,
 
   /// What investors pay for its team, before it sells much.
   Money team,
+
+  /// Its intellectual property at cost, less amortisation: a start-up's
+  /// investors count it beside its team.
+  Money ip,
+
+  /// Its last twelve months' profit, and what a company's is multiplied by.
+  Money yearProfit,
+  Fx profitMultiple,
 });
 
-/// What [software]'s company is worth today: a year's revenue times a
-/// multiple that grows with its growth and falls with the economy, or, if
-/// more, [SoftwareDef.teamMonths] of its team's pay; plus what its company
-/// owns, less what it owes.
+/// What [software]'s company is worth today, by its stage:
+///
+/// * a start-up: its team, as [SoftwareDef.teamMonths] of its pay times how
+///   much faster than its field's standard it builds, plus its IP at cost;
+///   or its revenue's value, if more;
+/// * a scale-up: a year's revenue times a multiple that grows with its
+///   growth and falls with the economy; or its team, if more;
+/// * a company: a year's profit times a multiple that grows with its
+///   growth, never less than a year's revenue at [SoftwareDef.minMultiple],
+///   phased in from its scale-up's valuation over [SoftwareDef.phaseMonths];
+///
+/// plus what its company owns besides its IP, less what it owes.
 SoftwareWorth softwareWorth(
   WorldState world,
   ContentDb content,
@@ -356,23 +421,26 @@ SoftwareWorth softwareWorth(
   final company = world.companies[software.company.index];
   final yearRevenue = software.price.timesInt(software.customers * 12);
   final growth = softwareGrowth(software);
-  var multiple =
-      def.baseMultiple +
-      def.growthMultiple * (growth > Fx.zero ? growth : Fx.zero);
-  if (multiple > def.maxMultiple) multiple = def.maxMultiple;
+  final rising = growth > Fx.zero ? growth : Fx.zero;
   final economy =
       Fx.one + def.valuationCycle * (softwareDemand(world, content) - Fx.one);
-  multiple = multiple * (economy > Fx.zero ? economy : Fx.zero);
+  final cycle = economy > Fx.zero ? economy : Fx.zero;
+  var multiple = def.baseMultiple + def.growthMultiple * rising;
+  if (multiple > def.maxMultiple) multiple = def.maxMultiple;
+  multiple = multiple * cycle;
   if (multiple < def.minMultiple) multiple = def.minMultiple;
   // Investors judge the team by its record: how much faster than the
   // standard it builds.
   final market = world.softwareMarket!;
+  final field = software.field;
+  final rise = fieldRise(def, field);
   final pace = softwareProgress(
     def,
     softwareBuildPower(world, def, software.id, shown: true),
-    software.level - market.standard,
+    software.level - market.fields[field].standard,
+    age: ageFactor(def, field, ipAge(software.current, world.today)),
   );
-  var faster = pace <= def.rise ? Fx.zero : (pace - def.rise).div(def.rise);
+  var faster = pace <= rise ? Fx.zero : (pace - rise).div(rise);
   if (faster > def.teamPaceCap) faster = def.teamPaceCap;
   final team = software.running && faster > Fx.zero
       ? softwarePayroll(
@@ -382,18 +450,143 @@ SoftwareWorth softwareWorth(
           software,
         ).timesInt(def.teamMonths).times(faster)
       : Money.zero;
-  final business = yearRevenue.times(multiple);
+  final ip = software.ipBook;
+  final sales = yearRevenue.times(multiple);
+  final yearProfit = softwareYearProfit(software);
+  var profitMultiple = def.profitMultiple + def.profitGrowthMultiple * rising;
+  if (profitMultiple > def.maxProfitMultiple) {
+    profitMultiple = def.maxProfitMultiple;
+  }
+  profitMultiple = profitMultiple * cycle;
+  if (profitMultiple < def.minProfitMultiple) {
+    profitMultiple = def.minProfitMultiple;
+  }
+  final growing = sales > team ? sales : team;
+  final Money business;
+  switch (software.stage) {
+    case SoftwareStage.startUp:
+      final early = team + ip;
+      business = sales > early ? sales : early;
+    case SoftwareStage.scaleUp:
+      business = growing;
+    case SoftwareStage.company:
+      final earned = yearProfit.times(profitMultiple);
+      final floor = yearRevenue.times(def.minMultiple);
+      final mature = earned > floor ? earned : floor;
+      final months = monthsBetween(software.stageSince, world.today);
+      business = months >= def.phaseMonths
+          ? mature
+          : growing +
+                Money(
+                  mulDivRound(
+                    (mature - growing).cents,
+                    months,
+                    def.phaseMonths,
+                  ),
+                );
+  }
   final worth =
-      (business > team ? business : team) + company.accounts.netAssets;
+      business +
+      company.accounts.netAssets -
+      company.accounts[AccountKind.intangibles];
   return (
     worth: worth > Money.zero ? worth : Money.zero,
-    business: business > team ? business : team,
+    business: business,
     yearRevenue: yearRevenue,
     growth: growth,
     multiple: multiple,
     team: team,
+    ip: ip,
+    yearProfit: yearProfit,
+    profitMultiple: profitMultiple,
   );
 }
+
+/// Whole calendar months from [from] to [to].
+int monthsBetween(Day from, Day to) {
+  final months =
+      (to.date.year - from.date.year) * 12 + to.date.month - from.date.month;
+  return months > 0 ? months : 0;
+}
+
+/// What [software]'s last twelve months left it, from its record: fewer
+/// months scaled to a year.
+Money softwareYearProfit(Software software) {
+  final history = software.history;
+  if (history.isEmpty) return Money.zero;
+  final from = history.length > 12 ? history.length - 12 : 0;
+  var total = Money.zero;
+  for (var i = from; i < history.length; i++) {
+    total += history[i].profit;
+  }
+  final months = history.length - from;
+  return months >= 12 ? total : Money(mulDivRound(total.cents, 12, months));
+}
+
+/// The months in a row, the latest last, [software] ended in profit.
+int monthsInProfit(Software software) {
+  var months = 0;
+  for (var i = software.history.length - 1; i >= 0; i--) {
+    if (software.history[i].profit <= Money.zero) break;
+    months++;
+  }
+  return months;
+}
+
+/// The stage [software]'s numbers have earned it on [world]'s today, never
+/// one before the stage it is at: a scale-up once a year of its revenue
+/// comes to [SoftwareDef.scaleUpRevenue] at today's prices, a company once
+/// [SoftwareDef.companyMonths] months in profit with its growth under
+/// [SoftwareDef.companyGrowth], or once [listed].
+SoftwareStage earnedStage(
+  WorldState world,
+  SoftwareDef def,
+  Software software, {
+  bool listed = false,
+}) {
+  var stage = software.stage;
+  if (stage == SoftwareStage.startUp &&
+      software.status == SoftwareStatus.selling &&
+      software.price.timesInt(software.customers * 12) >=
+          def.scaleUpRevenue.times(world.macro.priceIndex)) {
+    stage = SoftwareStage.scaleUp;
+  }
+  if (stage == SoftwareStage.scaleUp &&
+      (listed ||
+          (monthsInProfit(software) >= def.companyMonths &&
+              softwareGrowth(software) < def.companyGrowth))) {
+    stage = SoftwareStage.company;
+  }
+  return stage;
+}
+
+/// [software]'s next funding round: its series (0 the seed round, 1 Series
+/// A and so on) and the most of its company it may sell; null when its
+/// stage allows no more. A start-up raises the first
+/// [SoftwareDef.startupRounds] series, a scale-up the rest from the first
+/// beyond those, a company none.
+({int series, Fx share})? nextRound(SoftwareDef def, Software software) {
+  if (software.stage == SoftwareStage.company) return null;
+  var series = switch (software.rounds.lastOrNull) {
+    final last? => last.series + 1,
+    null => 0,
+  };
+  final scaling = software.stage == SoftwareStage.scaleUp;
+  if (scaling && series < def.startupRounds) series = def.startupRounds;
+  final limit = scaling ? def.roundShares.length : def.startupRounds;
+  if (series >= limit) return null;
+  return (series: series, share: def.roundShares[series]);
+}
+
+/// The share of [software]'s team's work going into IP still being built,
+/// and so onto its company's books: all of it before its first version
+/// sells, its [Software.effort] while a next generation is built, none
+/// otherwise.
+Fx buildingShare(Software software) => switch (software.status) {
+  SoftwareStatus.building => Fx.one,
+  SoftwareStatus.selling when software.next != null => software.effort,
+  _ => Fx.zero,
+};
 
 /// What investors put in for [share] of [software]'s company after the
 /// round, which is worth [worth] before it.

@@ -13,7 +13,7 @@ import '../state/director.dart'
         readGoals,
         writeGoals;
 import '../state/factory_sales.dart' show factorySalesVersion;
-import '../state/software.dart' show softwareBesideVersion;
+import '../state/software.dart' show softwareBesideVersion, techStagesVersion;
 import '../state/store.dart' show allDuties, shopSizesVersion;
 
 /// The tags of the commands to enlarge a store and to convert it to another
@@ -354,6 +354,7 @@ sealed class Command {
                 null => null,
               }
             : null,
+        field: reader.version >= techStagesVersion ? reader.readInt() : 0,
       ),
       SetSoftwarePrice.tag => SetSoftwarePrice(
         actor,
@@ -510,6 +511,16 @@ sealed class Command {
         company: CompanyId(reader.readInt()),
       ),
       RenameHolding.tag => RenameHolding(actor, name: reader.readString()),
+      StartGeneration.tag => StartGeneration(
+        actor,
+        software: SoftwareId(reader.readInt()),
+        effort: Fx.raw(reader.readInt()),
+      ),
+      SetGenerationEffort.tag => SetGenerationEffort(
+        actor,
+        software: SoftwareId(reader.readInt()),
+        effort: Fx.raw(reader.readInt()),
+      ),
       _ => throw FormatException('Unknown command tag $tag'),
     };
   }
@@ -1901,9 +1912,10 @@ final class ClearStock extends Command {
       'product: ${product.index}, days: $days)';
 }
 
-/// Starts a software company named [name] in [country], with [capital] of
-/// the actor's own cash: a company of its own, which holds nothing else,
-/// its product to be built before it sells.
+/// Starts a software company named [name] in [country], in [field] of the
+/// software market, with [capital] of the actor's own cash: a company of
+/// its own, which holds nothing else, its product to be built before it
+/// sells.
 final class StartSoftware extends Command {
   const StartSoftware(
     super.actor, {
@@ -1911,6 +1923,7 @@ final class StartSoftware extends Command {
     required this.country,
     this.capital = Money.zero,
     this.company,
+    this.field = 0,
   });
 
   static const int tag = 44;
@@ -1923,6 +1936,9 @@ final class StartSoftware extends Command {
   /// null for a company of its own, under the holding.
   final CompanyId? company;
 
+  /// Its place in `SoftwareDef.fields`.
+  final int field;
+
   @override
   void write(StateWriter writer) {
     writer
@@ -1931,13 +1947,15 @@ final class StartSoftware extends Command {
       ..writeString(name)
       ..writeInt(country.index)
       ..writeInt(capital.cents)
-      ..writeNullableInt(company?.index);
+      ..writeNullableInt(company?.index)
+      ..writeInt(field);
   }
 
   @override
   String toString() =>
       'StartSoftware(actor: ${actor.index}, name: $name, '
-      'country: ${country.index}, capital: ${capital.toDecimalString()})';
+      'country: ${country.index}, capital: ${capital.toDecimalString()}, '
+      'field: $field)';
 }
 
 /// Sets what [software]'s customers pay a month.
@@ -2720,4 +2738,62 @@ final class RenameHolding extends Command {
 
   @override
   String toString() => 'RenameHolding(actor: ${actor.index}, name: $name)';
+}
+
+/// Starts [software]'s team on the next generation of its IP, beside the
+/// one in use, putting [effort] of their work into it.
+final class StartGeneration extends Command {
+  const StartGeneration(
+    super.actor, {
+    required this.software,
+    required this.effort,
+  });
+
+  static const int tag = 72;
+
+  final SoftwareId software;
+  final Fx effort;
+
+  @override
+  void write(StateWriter writer) {
+    writer
+      ..writeInt(tag)
+      ..writeInt(actor.index)
+      ..writeInt(software.index)
+      ..writeInt(effort.raw);
+  }
+
+  @override
+  String toString() =>
+      'StartGeneration(actor: ${actor.index}, software: ${software.index}, '
+      'effort: ${effort.toDecimalString()})';
+}
+
+/// Sets the share of [software]'s team's work going to the next
+/// generation it is building.
+final class SetGenerationEffort extends Command {
+  const SetGenerationEffort(
+    super.actor, {
+    required this.software,
+    required this.effort,
+  });
+
+  static const int tag = 73;
+
+  final SoftwareId software;
+  final Fx effort;
+
+  @override
+  void write(StateWriter writer) {
+    writer
+      ..writeInt(tag)
+      ..writeInt(actor.index)
+      ..writeInt(software.index)
+      ..writeInt(effort.raw);
+  }
+
+  @override
+  String toString() =>
+      'SetGenerationEffort(actor: ${actor.index}, '
+      'software: ${software.index}, effort: ${effort.toDecimalString()})';
 }

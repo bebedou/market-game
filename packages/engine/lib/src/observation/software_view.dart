@@ -18,10 +18,13 @@ typedef RivalView = ({
   RivalStatus status,
   int customers,
 
-  /// Its share of every customer in the market.
+  /// Its place in `SoftwareDef.fields`.
+  int field,
+
+  /// Its share of every customer in its field.
   Fx share,
 
-  /// How far it stands over the standard.
+  /// How far it stands over its field's standard.
   Fx lead,
 
   /// What its customers pay a month.
@@ -32,34 +35,59 @@ typedef RivalView = ({
   /// Whether it started up during the game.
   bool startup,
 
-  /// Whether it stands for everyone else in the market.
+  /// Whether it stands for everyone else in its field.
   bool rest,
+
+  /// Which generation of its IP it sells, and the days since that one was
+  /// started; zero for everyone else, whose IP doesn't age.
+  int generation,
+  int ipDays,
+});
+
+/// One field of the software market as anyone sees it.
+typedef FieldView = ({
+  /// Its key in the scenario: `productivity`, `games` and so on.
+  String key,
+
+  /// Where its standard stands, and how far it rises a month.
+  Fx standard,
+  Fx rise,
+
+  /// Everyone who pays for its software, and their share of the world's.
+  int customers,
+  Fx share,
+
+  /// What a customer pays a month on average.
+  Money referencePrice,
+
+  /// The years over which its IPs' age doubles how hard they are to build.
+  int ageing,
 });
 
 /// The software market as anyone sees it.
 final class SoftwareMarketView {
   const SoftwareMarketView({
-    required this.standard,
-    required this.rise,
     required this.customers,
-    required this.referencePrice,
+    required this.fields,
     required this.rivals,
   });
 
-  /// Where the standard stands, and how far it rises a month.
-  final Fx standard;
-  final Fx rise;
-
-  /// Everyone who pays for software.
+  /// Everyone who pays for software, in every field.
   final int customers;
 
-  /// What a customer pays a month on average.
-  final Money referencePrice;
+  /// Its fields, by their place in `SoftwareDef.fields`.
+  final List<FieldView> fields;
 
   /// Every rival there ever was, by [SoftwareRivalId].
   final List<RivalView> rivals;
 
   RivalView rival(SoftwareRivalId id) => rivals[id.index];
+
+  /// The rivals in [field], in the order they came.
+  List<RivalView> rivalsIn(int field) => [
+    for (final rival in rivals)
+      if (rival.field == field) rival,
+  ];
 }
 
 /// A rival's standing offer for a software company.
@@ -77,6 +105,42 @@ typedef SoftwareOfferView = ({
   bool whole,
 });
 
+/// One generation of a software company's IP, as its owner sees it.
+typedef IpView = ({
+  int generation,
+  IpStatus status,
+
+  /// How far it stands over its field's standard.
+  Fx lead,
+
+  /// The days since its team started on it, and how much harder its age
+  /// makes progress.
+  int days,
+  Fx ageing,
+
+  /// What its team builds on it a month as things stand, as its owner
+  /// takes them to be.
+  Fx pace,
+
+  /// What it stands at in the books.
+  Money book,
+  Day started,
+  Day? launchedOn,
+});
+
+/// What a software company's next stage asks of it, and how far it is.
+typedef StageTest = ({
+  /// A year of revenue a start-up needs, at today's prices.
+  Money scaleUpRevenue,
+
+  /// The months in a row in profit a scale-up needs, and its months so far.
+  int companyMonths,
+  int monthsInProfit,
+
+  /// The yearly growth a scale-up must be under.
+  Fx companyGrowth,
+});
+
 /// A software company's product as its owner sees it.
 final class SoftwareView {
   const SoftwareView({
@@ -84,7 +148,11 @@ final class SoftwareView {
     required this.company,
     required this.name,
     required this.country,
+    required this.field,
     required this.status,
+    required this.stage,
+    required this.stageSince,
+    required this.test,
     required this.founded,
     required this.launchedOn,
     required this.lead,
@@ -93,6 +161,10 @@ final class SoftwareView {
     required this.rise,
     required this.toLaunch,
     required this.monthsToLaunch,
+    required this.ips,
+    required this.effort,
+    required this.monthsToPass,
+    required this.bestRival,
     required this.customers,
     required this.price,
     required this.marketing,
@@ -100,6 +172,7 @@ final class SoftwareView {
     required this.referencePrice,
     required this.churn,
     required this.growth,
+    required this.burnMultiple,
     required this.history,
     required this.team,
     required this.maxPeople,
@@ -115,6 +188,7 @@ final class SoftwareView {
     required this.investors,
     required this.rounds,
     required this.nextRound,
+    required this.nextSeries,
     required this.maxRoundShare,
     required this.offer,
   });
@@ -123,17 +197,25 @@ final class SoftwareView {
   final CompanyId company;
   final String name;
   final CountryId country;
+
+  /// Its place in `SoftwareDef.fields`.
+  final int field;
   final SoftwareStatus status;
+
+  /// Its stage and the day it reached it, and what the next asks.
+  final SoftwareStage stage;
+  final Day stageSince;
+  final StageTest test;
   final Day founded;
   final Day? launchedOn;
 
-  /// How far it stands over the market's standard, and what its designers
-  /// add, as its owner takes them to be.
+  /// How far its product stands over its field's standard, and what its
+  /// designers add, as its owner takes them to be.
   final Fx lead;
   final Fx appeal;
 
-  /// What its team builds a month at its lead, as its owner takes them to
-  /// be, against the standard's rise.
+  /// What its team builds a month on the IP in use, as its owner takes
+  /// them to be, against the standard's rise.
   final Fx pace;
   final Fx rise;
 
@@ -143,12 +225,24 @@ final class SoftwareView {
   final Fx toLaunch;
   final int? monthsToLaunch;
 
+  /// Its IP, oldest first, those retired left out.
+  final List<IpView> ips;
+
+  /// The share of its team's work on a next generation, and the months
+  /// before that one passes the generation in use at this pace; null if it
+  /// isn't gaining on it, or none is being built.
+  final Fx effort;
+  final int? monthsToPass;
+
+  /// The best rival in its field, if any sells there.
+  final RivalView? bestRival;
+
   final int customers;
   final Money price;
   final Money marketing;
 
   /// About how many new customers its marketing wins a month at its budget,
-  /// as its product compares with what the market's customers use now.
+  /// as its product compares with what its field's customers use now.
   final int fromMarketing;
   final Money referencePrice;
 
@@ -157,6 +251,10 @@ final class SoftwareView {
 
   /// Its yearly growth in customers.
   final Fx growth;
+
+  /// What its last twelve months lost for each euro of yearly revenue they
+  /// added; null if it made money, or added none.
+  final Fx? burnMultiple;
 
   /// Its months, oldest first.
   final List<SoftwareMonth> history;
@@ -194,6 +292,11 @@ final class SoftwareView {
 
   /// The first day a round may be raised: today, or months after the last.
   final Day nextRound;
+
+  /// The series of the next round its stage allows (0 the seed round, 1
+  /// Series A and so on) and the most of the company it may sell; null and
+  /// zero when its stage allows none.
+  final int? nextSeries;
   final Fx maxRoundShare;
 
   /// A rival's standing offer, if any.
@@ -204,6 +307,43 @@ final class SoftwareView {
 
   bool get running =>
       status == SoftwareStatus.building || status == SoftwareStatus.selling;
+
+  /// The IP its product sells, or the one being built before it sells.
+  IpView? get current {
+    for (final ip in ips.reversed) {
+      if (ip.status == IpStatus.inUse) return ip;
+    }
+    return ips.firstOrNull;
+  }
+
+  /// A next generation being built beside the one in use.
+  IpView? get next => status == SoftwareStatus.selling
+      ? ips.where((ip) => ip.status == IpStatus.building).firstOrNull
+      : null;
+}
+
+RivalView _rivalView(WorldState world, ContentDb content, SoftwareRival rival) {
+  final def = content.software!;
+  final market = world.softwareMarket!;
+  final field = market.fields[rival.field];
+  return (
+    id: rival.id,
+    name: rival.name,
+    status: rival.status,
+    customers: rival.customers,
+    field: rival.field,
+    share: field.customers <= 0
+        ? Fx.zero
+        : Fx.raw(mulDivRound(rival.customers, Fx.scale, field.customers)),
+    lead: rival.level - field.standard,
+    price: softwareReferencePrice(world, def, rival.field).times(rival.price),
+    founded: rival.founded,
+    launchedOn: rival.launchedOn,
+    startup: rival.startup,
+    rest: rival.rest,
+    generation: rival.rest ? 0 : rival.generation,
+    ipDays: rival.rest ? 0 : world.today.number - rival.ipSince.number,
+  );
 }
 
 /// The software market as anyone sees it, or null if there is none.
@@ -211,31 +351,25 @@ SoftwareMarketView? softwareMarketViewOf(WorldState world, ContentDb content) {
   final def = content.software;
   final market = world.softwareMarket;
   if (def == null || market == null) return null;
-  final reference = softwareReferencePrice(world, def);
+  final all = market.customers;
   return SoftwareMarketView(
-    standard: market.standard,
-    rise: def.rise,
-    customers: market.customers,
-    referencePrice: reference,
-    rivals: List.unmodifiable([
-      for (final rival in market.rivals)
+    customers: all,
+    fields: List.unmodifiable([
+      for (final (i, field) in market.fields.indexed)
         (
-          id: rival.id,
-          name: rival.name,
-          status: rival.status,
-          customers: rival.customers,
-          share: market.customers <= 0
+          key: def.fields[i].id,
+          standard: field.standard,
+          rise: fieldRise(def, i),
+          customers: field.customers,
+          share: all <= 0
               ? Fx.zero
-              : Fx.raw(
-                  mulDivRound(rival.customers, Fx.scale, market.customers),
-                ),
-          lead: rival.level - market.standard,
-          price: reference.times(rival.price),
-          founded: rival.founded,
-          launchedOn: rival.launchedOn,
-          startup: rival.id.index >= def.rivals.length,
-          rest: rival.rest,
+              : Fx.raw(mulDivRound(field.customers, Fx.scale, all)),
+          referencePrice: softwareReferencePrice(world, def, i),
+          ageing: def.fields[i].ageing,
         ),
+    ]),
+    rivals: List.unmodifiable([
+      for (final rival in market.rivals) _rivalView(world, content, rival),
     ]),
   );
 }
@@ -256,18 +390,30 @@ SoftwareView softwareViewOf(
 ) {
   final def = content.software!;
   final market = world.softwareMarket!;
-  final reference = softwareReferencePrice(world, def);
-  final lead = software.level - market.standard;
-  final engineers = softwareBuildPower(world, def, software.id, shown: true);
+  final today = world.today;
+  final field = market.fields[software.field];
+  final reference = softwareReferencePrice(world, def, software.field);
+  final rise = fieldRise(def, software.field);
+  final lead = software.level - field.standard;
+  final power = softwareBuildPower(world, def, software.id, shown: true);
   final appeal = softwareAppeal(
     def,
     softwarePower(world, def, software.id, KeyRole.designer, shown: true),
   );
-  final pace = softwareProgress(def, engineers, lead);
+  final next = software.next;
+  final share = next == null ? Fx.zero : software.effort;
+  Fx paceOf(SoftwareIp ip, Fx power) => softwareProgress(
+    def,
+    power,
+    ip.level - field.standard,
+    age: ageFactor(def, software.field, ipAge(ip, today)),
+  );
+  final currentPace = paceOf(software.current, power * (Fx.one - share));
+  final nextPace = next == null ? Fx.zero : paceOf(next, power * share);
   final toLaunch = software.status == SoftwareStatus.building
-      ? market.standard - def.launchGap - software.level
+      ? field.standard - def.launchGap - software.level
       : Fx.zero;
-  final gaining = pace - def.rise;
+  final gaining = currentPace - rise;
   final monthsToLaunch = software.status != SoftwareStatus.building
       ? 0
       : toLaunch <= Fx.zero
@@ -275,6 +421,16 @@ SoftwareView softwareViewOf(
       : gaining <= Fx.zero
       ? null
       : (toLaunch.raw + gaining.raw - 1) ~/ gaining.raw;
+  int? monthsToPass;
+  if (next != null) {
+    final gap = software.current.level - next.level;
+    final closing = nextPace - currentPace;
+    monthsToPass = gap <= Fx.zero
+        ? 1
+        : closing <= Fx.zero
+        ? null
+        : (gap.raw + closing.raw - 1) ~/ closing.raw;
+  }
   final level = softwareWageLevel(world, content, software.country);
   final people = softwarePeople(world, software.id);
   final payroll = softwarePayroll(world, content, def, software);
@@ -290,38 +446,81 @@ SoftwareView softwareViewOf(
   final last = software.rounds.lastOrNull;
   final company = world.companies[software.company.index];
   final offer = software.offer;
+  final round = nextRound(def, software);
+  final best = bestRival(market, software.field);
   return SoftwareView(
     id: software.id,
     company: software.company,
     name: software.name,
     country: software.country,
+    field: software.field,
     status: software.status,
+    stage: software.stage,
+    stageSince: software.stageSince,
+    test: (
+      scaleUpRevenue: def.scaleUpRevenue.times(world.macro.priceIndex),
+      companyMonths: def.companyMonths,
+      monthsInProfit: monthsInProfit(software),
+      companyGrowth: def.companyGrowth,
+    ),
     founded: software.founded,
     launchedOn: software.launchedOn,
     lead: lead,
     appeal: appeal,
-    pace: pace,
-    rise: def.rise,
+    pace: currentPace,
+    rise: rise,
     toLaunch: toLaunch,
     monthsToLaunch: monthsToLaunch,
+    ips: List.unmodifiable([
+      for (final ip in software.ips)
+        if (ip.status != IpStatus.retired)
+          (
+            generation: ip.generation,
+            status: ip.status,
+            lead: ip.level - field.standard,
+            days: ipAge(ip, today),
+            ageing: ageFactor(def, software.field, ipAge(ip, today)),
+            pace: identical(ip, next) ? nextPace : currentPace,
+            book: ip.book,
+            started: ip.started,
+            launchedOn: ip.launchedOn,
+          ),
+    ]),
+    effort: share,
+    monthsToPass: monthsToPass,
+    bestRival: best == null ? null : _rivalView(world, content, best),
     customers: software.customers,
     price: software.price,
     marketing: software.marketing,
     fromMarketing: selling
         ? softwareWon(
             def,
-            softwareReach(def, software.marketing),
-            softwareDraw(def, lead + appeal, software.price, reference),
+            softwareReach(def, software.field, software.marketing),
+            softwareDraw(
+              def,
+              software.field,
+              lead + appeal,
+              software.price,
+              reference,
+            ),
             softwareUsualOf(
               def,
-              softwareProducts(world, def, reference),
+              software.field,
+              softwareProducts(world, def, software.field, reference),
               reference,
             ),
           )
         : 0,
     referencePrice: reference,
-    churn: softwareChurn(def, lead + appeal, software.price, reference),
+    churn: softwareChurn(
+      def,
+      software.field,
+      lead + appeal,
+      software.price,
+      reference,
+    ),
     growth: softwareGrowth(software),
+    burnMultiple: _burnMultiple(software),
     history: List.unmodifiable(software.history),
     team: List.unmodifiable([
       for (final person in people)
@@ -351,7 +550,8 @@ SoftwareView softwareViewOf(
     nextRound: last == null
         ? world.today
         : _monthsAfter(last.day, def.roundMonths, world.today),
-    maxRoundShare: def.maxRoundShare,
+    nextSeries: round?.series,
+    maxRoundShare: round?.share ?? Fx.zero,
     offer: offer == null || !company.isActive
         ? null
         : (
@@ -363,6 +563,22 @@ SoftwareView softwareViewOf(
             whole: holdsSoftwareAlone(world, software.company),
           ),
   );
+}
+
+/// What [software]'s last twelve months lost for each euro of yearly
+/// revenue they added, from its record; null if they made money or added
+/// no revenue.
+Fx? _burnMultiple(Software software) {
+  final history = software.history;
+  if (history.length < 2) return null;
+  final from = history.length > 12 ? history.length - 13 : 0;
+  var burnt = Money.zero;
+  for (var i = from + 1; i < history.length; i++) {
+    burnt -= history[i].profit;
+  }
+  final added = (history.last.revenue - history[from].revenue).timesInt(12);
+  if (burnt <= Money.zero || added <= Money.zero) return null;
+  return Fx.raw(mulDivRound(burnt.cents, Fx.scale, added.cents));
 }
 
 /// The first day [months] calendar months after [day]'s month, or [today]

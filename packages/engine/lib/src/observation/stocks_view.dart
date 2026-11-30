@@ -521,12 +521,8 @@ int? _management(
       final market = world.softwareMarket;
       if (market == null) return null;
       final rival = market.rivals[listing.link];
-      return byScale(rival.level - market.standard, const [
-        -1000,
-        -300,
-        300,
-        1000,
-      ]);
+      final standard = market.fields[rival.field].standard;
+      return byScale(rival.level - standard, const [-1000, -300, 300, 1000]);
     case ListingKind.producer:
       if (listing.link >= world.producers.length) return null;
       final lead = world.producers[listing.link].lead;

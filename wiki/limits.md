@@ -122,6 +122,12 @@ below.
 4. **A single company's worth.** The software rivals' grew 9 to 13% a year
    and passed 90 trillion in September 2074 in the owner's game. With the
    market's ceiling it grows about with prices once the market is full.
+   A save whose market had already grown far past the ceiling (the owner's
+   2074 game, 78 billion customers) stays there, and splitting it into
+   fields (format 48) gives productivity's rivals a quarter more revenue:
+   Corvane's cap passed 90 trillion in 2078 and the day threw. New games
+   stay far under it (a seed played to 2045 kept every balance under 50
+   million).
 5. **`Rng.nextInt` bounds.** At most 2^21. A shopper choosing among a
    trade's open shops draws against the sum of their weights, up to 10,000
    a shop ([demand.dart](../packages/engine/lib/src/systems/demand.dart)

@@ -1449,6 +1449,43 @@ class SimulationController extends ChangeNotifier {
             AlertKind.economy,
             tr('alerts.rivalFolded', {'rival': rivalName(rival)}),
           );
+        case SoftwareStageReached(:final software, :final company, :final stage)
+            when mine.contains(company):
+          add(
+            AlertKind.stores,
+            tr('alerts.softwareStage', {
+              'name': softwareName(software),
+              'stage': tr(
+                'software.stages.${SoftwareStage.values[stage].name}',
+              ),
+            }),
+          );
+        case SoftwareGenerationLaunched(
+              :final software,
+              :final company,
+              :final generation,
+            )
+            when mine.contains(company):
+          add(
+            AlertKind.stores,
+            tr('alerts.softwareGeneration', {
+              'name': softwareName(software),
+              'generation': generation,
+            }),
+          );
+        case RivalRenewed(:final rival, :final generation)
+            when after.companies.any(
+              (c) =>
+                  (c.software?.running ?? false) &&
+                  c.software!.field == after.softwareMarket?.rival(rival).field,
+            ):
+          add(
+            AlertKind.economy,
+            tr('alerts.rivalRenewed', {
+              'rival': rivalName(rival),
+              'generation': generation,
+            }),
+          );
         default:
       }
     }

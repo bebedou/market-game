@@ -88,6 +88,17 @@ enum AccountKind {
   /// format 47), recognised at their worn cost against this reserve, part
   /// of equity: neither profit nor capital put in.
   reserves,
+
+  /// Intellectual property: what software companies' teams cost while
+  /// building it, less amortisation. See `SoftwareIp`.
+  intangibles,
+
+  /// Own work capitalised: what building IP cost, moved from the year's
+  /// expenses onto the books. Income, as the salaries stay an expense.
+  capitalised,
+
+  /// A month's amortisation of intangible assets: an expense.
+  amortisation,
 }
 
 /// Accounts there were before saves recorded how many.
@@ -139,6 +150,7 @@ final class Accounts {
       this[AccountKind.inventory] +
       this[AccountKind.receivables] +
       this[AccountKind.fixedAssets] +
+      this[AccountKind.intangibles] +
       this[AccountKind.businessAssets] +
       this[AccountKind.investments] +
       this[AccountKind.payables] +
@@ -149,12 +161,14 @@ final class Accounts {
   Money get retainedEarnings =>
       netAssets + this[AccountKind.equity] + this[AccountKind.reserves];
 
-  /// [retainedEarnings] with fittings and plants counted as spent when
-  /// they were paid for, as the books did before format 47: what owners by
-  /// formula judge a company's profit and spare cash by.
+  /// [retainedEarnings] with fittings, plants and intellectual property
+  /// counted as spent when they were paid for, as the books did before
+  /// formats 47 and 48: what owners by formula judge a company's profit and
+  /// spare cash by.
   Money get cashRetained =>
       retainedEarnings -
       this[AccountKind.fixedAssets] -
+      this[AccountKind.intangibles] -
       this[AccountKind.reserves];
 
   void write(StateWriter writer) => writeBalances(writer, _balances);
@@ -294,6 +308,12 @@ enum EntryReason {
   /// Fixed assets bought before the books counted them, recognised when a
   /// save of format 46 or earlier is loaded.
   assetsRecognised,
+
+  /// What building intellectual property cost, carried as an asset.
+  ipDevelopment,
+
+  /// A month's amortisation of intellectual property in use.
+  amortisation,
 }
 
 /// One double-entry posting in one party's books. [store], [product] and

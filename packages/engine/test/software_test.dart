@@ -28,7 +28,7 @@ final softwareJson = testScenarioJson
     "customers": 1000000, "ceiling": 3000000, "price": "10.00", "growth": "0", "cycle": "0",
     "standard": "1.00", "rise": "0.01", "startGap": "0.10", "launchGap": "0.05",
     "progress": "0.01", "designerBuild": "0.5", "decay": "0.5", "hardness": "0", "appeal": "0.02",
-    "draw": "10", "drawFloor": "-4", "drawCap": "3", "priceElasticity": 1,
+    "draw": "10", "drawFloor": "-4", "drawCap": "3", "priceElasticity": "1",
     "churn": "0.10", "churnSteepness": "0", "minChurn": "0", "maxChurn": "1",
     "marketingScale": "100.00", "reachPerCustomer": 100, "serving": "0.20", "office": "0",
     "maxPeople": 2, "candidates": 6, "candidateDays": 60, "revealMonths": 2,
@@ -39,15 +39,21 @@ final softwareJson = testScenarioJson
     "firstNames": ["Ada"], "lastNames": ["Roux"],
     "baseMultiple": "2", "growthMultiple": "0", "minMultiple": "1", "maxMultiple": "10",
     "valuationCycle": "0", "teamMonths": 10, "teamPaceCap": "3",
-    "maxRoundShare": "0.25", "roundMonths": 2,
+    "roundShares": ["0.25", "0.25", "0.25", "0.25", "0.25"], "startupRounds": 5, "roundMonths": 2,
     "offerChance": "1", "offerRevenue": "1.00", "minPremium": "1.5", "maxPremium": "1.5", "offerDays": 30,
     "foundingChance": "0", "startupTeam": 2, "startupMarketing": "0", "startupPrice": "1",
     "foldMonths": 12, "foldCustomers": 0, "startupNames": ["Nova"],
     "paceSpread": "0", "response": "0",
     "rivals": [
-      { "name": "Big", "share": "0.50", "lead": "0.02", "price": "1", "marketing": "0" },
-      { "name": "Everyone else", "share": "0.50", "lead": "0", "price": "1", "marketing": "0", "rest": true }
-    ]
+      { "name": "Big", "field": "general", "share": "0.50", "lead": "0.02", "price": "1", "marketing": "0" },
+      { "name": "Everyone else", "field": "general", "share": "0.50", "lead": "0", "price": "1", "marketing": "0", "rest": true }
+    ],
+    "fields": [
+      { "id": "general", "share": "1", "price": "1", "churn": "1", "rise": "1", "draw": "1", "reach": "1", "ageing": 1000 }
+    ],
+    "scaleUpRevenue": "1000000000.00", "companyGrowth": "0.30", "companyMonths": 12,
+    "profitMultiple": "10", "profitGrowthMultiple": "0", "minProfitMultiple": "5", "maxProfitMultiple": "20", "phaseMonths": 12,
+    "ipLifeYears": 5, "generationGap": "0.05", "renewalStep": "0.03", "renewalSpread": "0"
   },
   "suppliers": [''');
 
@@ -114,9 +120,9 @@ void main() {
     final game = newGame();
     final market = game.world.softwareMarket!;
     expect(market.customers, 1000000);
-    expect(market.standard, Fx.one);
+    expect(market.fields.single.standard, Fx.one);
     expect(market.rivals.map((r) => r.customers), [500000, 500000]);
-    expect(market.rest.name, 'Everyone else');
+    expect(market.restOf(0).name, 'Everyone else');
   });
 
   test('the market grows toward its ceiling, slower as it fills, and no '
@@ -129,10 +135,10 @@ void main() {
     );
     final def = growing.software!;
     expect(def.ceiling, 3000000);
-    expect(softwareTrend(def, 0), Fx.parse('0.60'));
-    expect(softwareTrend(def, 1500000), Fx.parse('0.30'));
-    expect(softwareTrend(def, 3000000), Fx.zero);
-    expect(softwareTrend(def, 4000000), Fx.zero);
+    expect(softwareTrend(def, 0, 0), Fx.parse('0.60'));
+    expect(softwareTrend(def, 0, 1500000), Fx.parse('0.30'));
+    expect(softwareTrend(def, 0, 3000000), Fx.zero);
+    expect(softwareTrend(def, 0, 4000000), Fx.zero);
     final game = Simulation.newGame(growing, seed: 1, systems: softwareSystems);
     final market = game.world.softwareMarket!;
     final start = market.customers;
@@ -318,7 +324,8 @@ void main() {
         : Fx.parse('0.015');
     expect(software.level, before + pace.timesInt(months));
     expect(
-      software.level >= game.world.softwareMarket!.standard - Fx.parse('0.05'),
+      software.level >=
+          game.world.softwareMarket!.fields.single.standard - Fx.parse('0.05'),
       isTrue,
     );
     expect(launches.single.software, software.id);
@@ -470,7 +477,7 @@ void main() {
     software
       ..status = SoftwareStatus.selling
       ..customers = 5000;
-    final rest = game.world.softwareMarket!.rest;
+    final rest = game.world.softwareMarket!.restOf(0);
     final restCustomers = rest.customers;
     game.submit(ShutDownSoftware(player, software: software.id));
     game.step();
@@ -528,6 +535,9 @@ void main() {
     expect(view.worth.worth > Money.zero, isTrue);
     final market = game.observe(player).softwareMarket!;
     expect(market.rivals.map((r) => r.name), ['Big', 'Everyone else']);
-    expect(market.rivals.first.lead, Fx.parse('0.02'));
+    // It paces itself for an IP halfway through its life, half as fast
+    // again as holding its lead on a new one takes: in the test town's
+    // field, where IPs barely age, it gains half a point a month.
+    expect(market.rivals.first.lead, Fx.parse('0.025'));
   });
 }
