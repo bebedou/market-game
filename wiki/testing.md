@@ -109,6 +109,10 @@ customers conserved, rounds, investors' dividends, a sale and a save.
 selling in its own field only, development capitalised and amortised, a
 next generation replacing the IP in use, ageing, the stages, rounds by
 stage and a company's valuation phased from revenue to profit.
+`software_tenders_test` plays the prototype with the countries and the
+stock market: the four business fields, budgets and tenders on the first
+of the month, a bid that wins a contract billed from then on, the
+refusals, and a contract renewing or going out to tender again.
 
 ## App tests
 

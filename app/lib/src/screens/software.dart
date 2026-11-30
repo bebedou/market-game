@@ -12,6 +12,7 @@ import '../visuals.dart';
 import '../widgets.dart';
 import 'restructure.dart' show MoveOrSellSection;
 import 'lab.dart' show PersonRow, points;
+import 'sales_desk_software.dart' show SoftwareSalesDesk;
 
 /// The shares a round may sell, as choices.
 final _roundShares = [
@@ -182,6 +183,7 @@ class _StartSoftwarePageState extends State<StartSoftwarePage> {
                 'customers': compactCount(market.fields[_field].customers),
                 'price': money(market.fields[_field].referencePrice),
                 'ageing': market.fields[_field].ageing,
+                'budget': compactMoney(market.fields[_field].budget),
               }),
             ),
           ],
@@ -318,24 +320,46 @@ class SoftwarePage extends StatelessWidget {
                 (_) => [SoftwareProductPage(id: id)],
               ),
             ),
-            IndexRow(
-              title: tr('software.customersAndPrice'),
-              subtitle: tr('software.customersAndPriceSub', {
-                'price': money(game.softwarePriceOf(software)),
-                'churn': percent(software.churn),
-              }),
-              onTap: () => context.openPage(
-                tr('software.customersAndPrice'),
-                (_) => [SoftwareCustomersPage(id: id)],
+            if (software.business)
+              IndexRow(
+                title: tr('software.salesDesk'),
+                subtitle: tr('software.salesDeskSub', {
+                  'contracts': software.contracts.where((c) => !c.ended).length,
+                  'tenders': software.tenders.length,
+                }),
+                stamp: software.salesCapacity == 0
+                    ? tr('software.noSalesStamp')
+                    : null,
+                onTap: () => context.openPage(
+                  tr('software.salesDesk'),
+                  (_) => [SoftwareSalesDesk(id: id)],
+                ),
+              )
+            else
+              IndexRow(
+                title: tr('software.customersAndPrice'),
+                subtitle: tr('software.customersAndPriceSub', {
+                  'price': money(game.softwarePriceOf(software)),
+                  'churn': percent(software.churn),
+                }),
+                onTap: () => context.openPage(
+                  tr('software.customersAndPrice'),
+                  (_) => [SoftwareCustomersPage(id: id)],
+                ),
               ),
-            ),
             IndexRow(
               title: tr('software.theMarket'),
-              subtitle: tr('software.theMarketSub', {
-                'field': fieldName(field),
-                'rivals': rivals,
-                'customers': compactCount(field.customers),
-              }),
+              subtitle: field.business
+                  ? tr('software.theFieldBusinessSub', {
+                      'field': fieldName(field),
+                      'rivals': rivals,
+                      'budget': compactMoney(field.budget),
+                    })
+                  : tr('software.theMarketSub', {
+                      'field': fieldName(field),
+                      'rivals': rivals,
+                      'customers': compactCount(field.customers),
+                    }),
               onTap: () => context.openPage(
                 tr('software.theMarket'),
                 (_) => [SoftwareMarketPage(id: id)],
@@ -1188,9 +1212,20 @@ class SoftwareMarketPage extends StatelessWidget {
         Section(
           title: tr('software.fieldTitle', {'field': fieldName(field)}),
           children: [
-            Line(tr('software.marketCustomers'), compactCount(field.customers)),
-            Line(tr('software.worldShare'), percent(field.share, decimals: 0)),
-            Line(tr('software.averagePrice'), money(field.referencePrice)),
+            if (field.business) ...[
+              Line(tr('software.buyersSpend'), compactMoney(field.budget)),
+              Line(tr('software.fieldPrice'), money(field.referencePrice)),
+            ] else ...[
+              Line(
+                tr('software.marketCustomers'),
+                compactCount(field.customers),
+              ),
+              Line(
+                tr('software.worldShare'),
+                percent(field.share, decimals: 0),
+              ),
+              Line(tr('software.averagePrice'), money(field.referencePrice)),
+            ],
             Line(
               tr('software.standardRise'),
               tr('software.paceValue', {'pace': _pointsText(field.rise)}),
@@ -1214,14 +1249,22 @@ class SoftwareMarketPage extends StatelessWidget {
             for (final row in rows)
               Line(
                 [row.name, ?row.tag].join(' · '),
-                tr('software.rivalLine', {
-                  'share': share(row.customers, field.customers),
-                  'lead': points(row.lead),
-                  'price': money(row.price),
-                }),
+                field.business
+                    ? tr('software.vendorLine', {'lead': points(row.lead)})
+                    : tr('software.rivalLine', {
+                        'share': share(row.customers, field.customers),
+                        'lead': points(row.lead),
+                        'price': money(row.price),
+                      }),
                 hint: row.ip,
               ),
-            Hint(tr('software.marketHint2')),
+            Hint(
+              tr(
+                field.business
+                    ? 'software.vendorsHint'
+                    : 'software.marketHint2',
+              ),
+            ),
           ],
         ),
         Section(
@@ -1231,10 +1274,15 @@ class SoftwareMarketPage extends StatelessWidget {
               if (i != at)
                 Line(
                   fieldName(other),
-                  tr('software.otherFieldLine', {
-                    'customers': compactCount(other.customers),
-                    'price': money(other.referencePrice),
-                  }),
+                  other.business
+                      ? tr('software.otherBusinessLine', {
+                          'budget': compactMoney(other.budget),
+                          'price': money(other.referencePrice),
+                        })
+                      : tr('software.otherFieldLine', {
+                          'customers': compactCount(other.customers),
+                          'price': money(other.referencePrice),
+                        }),
                 ),
           ],
         ),

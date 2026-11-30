@@ -718,17 +718,39 @@
       { "name": "Brisk Orchard", "field": "games", "share": "0.04", "lead": "0.04", "price": "0.90", "marketing": "0.15", "age": 1 },
       { "name": "Quellmark", "field": "productivity", "share": "0.03", "lead": "0.02", "price": "1.00", "marketing": "0.10", "age": 5 },
       { "name": "Nerith", "field": "games", "share": "0.01", "lead": "0.06", "price": "0.95", "marketing": "0.18", "age": 2 },
+      { "name": "Quellmark", "field": "operations", "share": "0.35", "lead": "0.04", "price": "1.00", "marketing": "0", "age": 3 },
+      { "name": "Corvane", "field": "commerce", "share": "0.35", "lead": "0.04", "price": "1.00", "marketing": "0", "age": 2 },
+      { "name": "Talmont", "field": "banking", "share": "0.40", "lead": "0.05", "price": "1.05", "marketing": "0", "age": 5 },
+      { "name": "Halvren Systems", "field": "communications", "share": "0.35", "lead": "0.04", "price": "1.00", "marketing": "0", "age": 3 },
       { "name": "Everyone else", "field": "productivity", "share": "0.08", "lead": "-0.02", "price": "0.90", "marketing": "0.08", "rest": true },
       { "name": "Everyone else", "field": "games", "share": "0.19", "lead": "-0.02", "price": "0.90", "marketing": "0.08", "rest": true },
       { "name": "Everyone else", "field": "media", "share": "0.09", "lead": "-0.02", "price": "0.90", "marketing": "0.08", "rest": true },
-      { "name": "Everyone else", "field": "finance", "share": "0.08", "lead": "-0.02", "price": "0.90", "marketing": "0.08", "rest": true }
+      { "name": "Everyone else", "field": "finance", "share": "0.08", "lead": "-0.02", "price": "0.90", "marketing": "0.08", "rest": true },
+      { "name": "Other vendors", "field": "operations", "share": "0.65", "lead": "-0.02", "price": "0.95", "marketing": "0", "rest": true },
+      { "name": "Other vendors", "field": "commerce", "share": "0.65", "lead": "-0.02", "price": "0.95", "marketing": "0", "rest": true },
+      { "name": "Other vendors", "field": "banking", "share": "0.60", "lead": "-0.02", "price": "0.95", "marketing": "0", "rest": true },
+      { "name": "Other vendors", "field": "communications", "share": "0.65", "lead": "-0.02", "price": "0.95", "marketing": "0", "rest": true }
     ],
     "fields": [
       { "id": "productivity", "share": "0.26", "price": "1.25", "churn": "0.6", "rise": "0.8", "draw": "1.0", "reach": "1.0", "ageing": 6 },
       { "id": "games", "share": "0.24", "price": "0.75", "churn": "1.5", "rise": "1.25", "draw": "1.3", "reach": "1.3", "ageing": 4 },
       { "id": "media", "share": "0.34", "price": "0.70", "churn": "1.0", "rise": "1.0", "draw": "1.1", "reach": "0.9", "ageing": 5 },
-      { "id": "finance", "share": "0.16", "price": "1.70", "churn": "0.5", "rise": "0.8", "draw": "0.6", "reach": "0.8", "ageing": 8 }
+      { "id": "finance", "share": "0.16", "price": "1.70", "churn": "0.5", "rise": "0.8", "draw": "0.6", "reach": "0.8", "ageing": 8 },
+      { "id": "operations", "sectors": ["energy", "utilities", "materials", "chemicals", "pharma", "food", "cars", "machinery", "aerospace", "construction", "chips"], "price": "1.20", "rise": "0.7", "ageing": 7 },
+      { "id": "commerce", "sectors": ["grocers", "electronics", "clothing", "restaurants", "transport", "leisure", "property"], "price": "0.80", "rise": "0.9", "ageing": 5 },
+      { "id": "banking", "sectors": ["banks", "insurance"], "price": "1.30", "rise": "0.6", "ageing": 9 },
+      { "id": "communications", "sectors": ["telecoms", "media"], "price": "1.00", "rise": "1.0", "ageing": 5 }
     ],
+    "salesCandidates": 3,
+    "business": {
+      "seatPrice": "40.00", "softwareShare": "0.15", "tenders": 4,
+      "minLot": "0.05", "maxLot": "0.30", "minYears": 1, "maxYears": 3,
+      "minFloor": "-0.03", "maxFloor": "0.05", "openDays": 30,
+      "openLot": "1000000.00", "references": "0.50", "serving": "0.45",
+      "quality": "4", "salesEdge": "0.04", "maxSalesEdge": "0.20",
+      "pushBack": "0.01", "ease": "0.005", "maxDiscount": "0.30", "bidSpread": "0.05",
+      "renewPrice": "1.20", "keptMonths": 24
+    },
     "scaleUpRevenue": "1000000.00", "companyGrowth": "0.30", "companyMonths": 12,
     "profitMultiple": "10", "profitGrowthMultiple": "40", "minProfitMultiple": "6", "maxProfitMultiple": "30", "phaseMonths": 12,
     "ipLifeYears": 5, "generationGap": "0.08", "renewalStep": "0.03", "renewalSpread": "0.25"

@@ -45,6 +45,7 @@ final class SectorDef {
     this.leverage = Fx.zero,
     this.debt = Fx.zero,
     this.capital = Fx.zero,
+    this.it = Fx.zero,
     this.output,
     this.trade,
     this.software = false,
@@ -77,6 +78,10 @@ final class SectorDef {
 
   /// What a company of it is worth while losing money, in years of sales.
   final Fx floor;
+
+  /// What it buys of IT services per euro of its output (Eurostat's
+  /// input-output tables), what its companies' software budgets rest on.
+  final Fx it;
 
   /// Its fixed assets per euro of a year's sales, from the national
   /// accounts: what its companies by formula hold for what they sell, and

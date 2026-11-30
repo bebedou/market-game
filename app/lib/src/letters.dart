@@ -294,6 +294,18 @@ String memoSentence(Memo memo, ContentDb content, Observation view) {
         'share': percent(share, decimals: 0),
       },
     ),
+    SoftwareBidPlaced(
+      :final software,
+      :final buyer,
+      :final seats,
+      :final price,
+    ) =>
+      tr('letters.softwareBid', {
+        'software': softwareName(view, software),
+        'buyer': buyer,
+        'seats': seats,
+        'price': money(price),
+      }),
     SoftwarePriceSet(:final software, :final price, :final against) => tr(
       against > Fx.one
           ? 'letters.softwarePriceUp'

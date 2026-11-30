@@ -92,7 +92,7 @@ order that runs:
 | 10 | `DemandSystem` | [demand.dart](../packages/engine/lib/src/systems/demand.dart) (with [sales.dart](../packages/engine/lib/src/systems/sales.dart)) | Daily: households shop; about 60% of a day's time |
 | 11 | `FactorySystem` | [factories.dart](../packages/engine/lib/src/systems/factories.dart) | Daily wages, monthly site |
 | 12 | `LabSystem` | [labs.dart](../packages/engine/lib/src/systems/labs.dart) | Daily key people's pay; 1st of month: leads fade, the market for people turns, labs develop |
-| 13 | `SoftwareSystem` | [software.dart](../packages/engine/lib/src/systems/software.dart) | Daily: subscriptions paid, team, offices, marketing and serving billed; 1st of month: the software market turns field by field (standards, IPs amortised and built, generations, rivals and their renewals, startups, customers, stages, offers); daily, building IP's share of pay capitalised |
+| 13 | `SoftwareSystem` | [software.dart](../packages/engine/lib/src/systems/software.dart) | Daily: subscriptions paid, team, offices, marketing and serving billed; 1st of month: the software market turns field by field (standards, IPs amortised and built, generations, rivals and their renewals, startups, customers, stages, offers); daily, building IP's share of pay capitalised, company tenders closing that day weighed and awarded, contracts billed; 1st of month, business fields' budgets, contracts and new tenders (`SoftwareTenders`) |
 | 14 | `StockMarketSystem` | [stocks.dart](../packages/engine/lib/src/systems/stocks.dart) | 1st of month: listed companies' books, worth, analysts and managements; quarters: results and dividends; daily: moods and prices, indices |
 | 15 | `SettlementSystem` | [settlement.dart](../packages/engine/lib/src/systems/settlement.dart) | Daily wages and salaries; monthly rent, overheads, loans; pays bills due |
 | 16 | `SleeperSystem` | [sleepers.dart](../packages/engine/lib/src/systems/sleepers.dart) | 1st of month: neighbourhoods asleep, by formula |
@@ -106,6 +106,7 @@ holds the sealed `TickEvent` family: `DeliveryRefused`, `PaymentOverdue`,
 `CensusTaken`, `CompanyLiquidated`, `StoreSold`, `GenerationLaunched`,
 `SoftwareLaunched`, `SoftwareOfferMade`, `RivalLaunched`, `RivalFolded`,
 `SoftwareStageReached`, `SoftwareGenerationLaunched`, `RivalRenewed`,
+`SoftwareTenderOpened`, `SoftwareTenderClosed`, `SoftwareContractEnded`,
 `TenderOpened`, `TenderClosed`, `ChainPlantBuilt`, `ContractCutAsked`,
 `ContractRetendered`, `ManagementChanged`, `StockDelisted`,
 `DividendsReceived`, `StakeCrossed`, `BidOpened`, `BidClosed`,

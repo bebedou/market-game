@@ -14,6 +14,13 @@
 #
 # only sets each sector's capital and each formula company's equity in the
 # companies.json there is, leaving everything else as it stands.
+#
+#   python build_companies.py --it
+#
+# only sets each sector's "it", what it buys of computer programming,
+# consultancy and information services per euro of its output, from the
+# symmetric input-output tables (naio_10_cp1700, product by product, all
+# flows, IO_YEAR), leaving everything else as it stands.
 # Market caps and shares left null (the game's own companies) are set from
 # their books when the game starts; `dart run tool/stock_caps.dart` in
 # packages/engine fills them in here.
@@ -28,6 +35,8 @@ BASE = 'https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/'
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 YEAR = 2022
+# The input-output tables are symmetric only every five years.
+IO_YEAR = 2020
 # The scenario's country ids, and Eurostat's codes for them.
 COUNTRIES = {'fr': 'FR', 'de': 'DE', 'it': 'IT', 'es': 'ES'}
 EXCHANGES = {
@@ -384,7 +393,8 @@ ABOUT = (
     'normal year, "debt" its net debt in years of profit, "equity" its '
     'book value at the start in euros. A sector\'s "capital" is its fixed '
     'assets per euro of a year\'s sales (nama_10_nfa_st over output; '
-    'banks and insurers from their peers\' price to book).'
+    'banks and insurers from their peers\' price to book); its "it" what '
+    f'it buys of IT services per euro of output (naio_10_cp1700, {IO_YEAR}).'
 )
 
 
@@ -568,6 +578,80 @@ def main():
     print(f'{len(companies)} companies in {len(sectors)} sectors')
 
 
+# Each sector's products in the input-output tables (CPA), with their
+# weights, as FORMULA's industries; the shops' trades buy as retail or
+# restaurants do. Software rivals don't buy from the player.
+IT_PRODUCTS = {
+    'energy': {'B': 1, 'C19': 1},
+    'utilities': {'D': 1, 'E36': 1, 'E37-39': 1},
+    'materials': {'C16': 1, 'C17': 1, 'C23': 1, 'C24': 1},
+    'chemicals': {'C20': 1, 'C22': 1},
+    'pharma': {'C21': 1},
+    'food': {'C10-12': 1},
+    'cars': {'C29': 1},
+    'machinery': {'C27': 1, 'C28': 1},
+    'aerospace': {'C30': 1},
+    'construction': {'F': 1},
+    'transport': {'H49': 1, 'H50': 1, 'H51': 1, 'H52': 1, 'H53': 1},
+    'telecoms': {'J61': 1},
+    'media': {'J58': 1, 'J59_60': 1, 'M73': 1},
+    'banks': {'K64': 1},
+    'insurance': {'K65': 1},
+    'property': {'L68B': 1},
+    'leisure': {'I': 0.3, 'N79': 1, 'R93': 1},
+    'chips': {'C26': 1},
+    'grocers': {'G47': 1},
+    'electronics': {'G47': 1},
+    'clothing': {'G47': 1},
+    # The symmetric tables report food services only with accommodation.
+    'restaurants': {'I': 1},
+}
+
+
+def it_spend():
+    """Each sector's purchases of IT services (CPA J62_63) per euro of its
+    output, in IO_YEAR: the median of the countries reporting it."""
+    geo = '&'.join(f'geo={g}' for g in COUNTRIES.values())
+    products = sorted({code for weights in IT_PRODUCTS.values() for code in weights})
+    use = '&'.join(f'prd_use=CPA_{code}' for code in products)
+    rows = get('naio_10_cp1700',
+               f'{geo}&{use}&prd_ava=CPA_J62_63&prd_ava=P1&stk_flow=TOTAL'
+               f'&unit=MIO_EUR&time={IO_YEAR}')
+    table = {}
+    for row, value in rows:
+        if value is not None:
+            table[(row['geo'], row['prd_use'][4:], row['prd_ava'])] = value
+    ratios = {}
+    for key, weights in IT_PRODUCTS.items():
+        values = []
+        for geo in COUNTRIES.values():
+            bought = made = 0.0
+            for code, weight in weights.items():
+                if (geo, code, 'P1') not in table or (geo, code, 'CPA_J62_63') not in table:
+                    break
+                bought += weight * table[(geo, code, 'CPA_J62_63')]
+                made += weight * table[(geo, code, 'P1')]
+            else:
+                if made > 0:
+                    values.append(bought / made)
+        if values:
+            ratios[key] = median(values)
+    return ratios
+
+
+def it_only():
+    with open(os.path.join(HERE, 'companies.json'), encoding='utf-8') as file:
+        result = json.load(file)
+    ratios = it_spend()
+    for sector in result['sectors']:
+        if sector['id'] in ratios:
+            sector['it'] = fx(ratios[sector['id']], 4)
+    result['about'] = ABOUT
+    write(result)
+    for sector in result['sectors']:
+        print(f"{sector['id']:12s} it {sector.get('it')}")
+
+
 def write(result):
     text = json.dumps(result, ensure_ascii=False, indent=1)
     with open(os.path.join(HERE, 'companies.json'), 'w', encoding='utf-8', newline='\n') as file:
@@ -588,5 +672,7 @@ def assets_only():
 if __name__ == '__main__':
     if '--assets' in sys.argv:
         assets_only()
+    elif '--it' in sys.argv:
+        it_only()
     else:
         main()

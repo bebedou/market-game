@@ -18,6 +18,7 @@ import '../state/talent.dart';
 import '../state/world_state.dart';
 import 'events.dart';
 import 'settlement.dart';
+import 'software_tenders.dart';
 import 'stocks.dart' show ownListing;
 import 'tick_system.dart';
 
@@ -50,11 +51,13 @@ final class SoftwareSystem implements TickSystem {
       _people(world, context, def, monthly: first);
     }
     if (first) _month(world, context, def, market);
+    SoftwareTenders.day(world, context, def, market);
     _bill(world, context, def, market);
   }
 
   /// The market for software people: candidates there too long are taken,
-  /// new ones come until it is full, and those at work count a month.
+  /// new ones come until it is full, builders and sales people apart, and
+  /// those at work count a month.
   void _people(
     WorldState world,
     TickContext context,
@@ -62,12 +65,15 @@ final class SoftwareSystem implements TickSystem {
     required bool monthly,
   }) {
     var waiting = 0;
+    var selling = 0;
     for (final person in world.keyPeople) {
       if (!person.forSoftware) continue;
       switch (person.status) {
         case KeyStatus.candidate:
           if (context.day.number - person.since.number >= def.candidateDays) {
             person.status = KeyStatus.gone;
+          } else if (person.role == KeyRole.sales) {
+            selling++;
           } else {
             waiting++;
           }
@@ -93,6 +99,19 @@ final class SoftwareSystem implements TickSystem {
           context.day,
           context.rng(RngStream.software, id.index),
           forSoftware: true,
+        ),
+      );
+    }
+    for (; selling < def.salesCandidates; selling++) {
+      final id = KeyPersonId(world.keyPeople.length);
+      world.keyPeople.add(
+        newCandidate(
+          def,
+          id,
+          context.day,
+          context.rng(RngStream.software, id.index),
+          forSoftware: true,
+          roles: const [KeyRole.sales],
         ),
       );
     }
@@ -202,15 +221,18 @@ final class SoftwareSystem implements TickSystem {
     }
     _found(world, context, def, market);
     for (var field = 0; field < market.fields.length; field++) {
+      // Companies buy business software by tender, not by the month's turn.
+      if (def.fields[field].business) continue;
       _turn(world, context, def, market, field);
     }
+    SoftwareTenders.month(world, context, def, market);
     for (final software in world.software) {
       if (!software.running) continue;
       software.record(
         SoftwareMonth(
           day: day,
           customers: software.customers,
-          revenue: software.price.timesInt(software.customers),
+          revenue: softwareRevenue(world, def, software),
           lead: software.level - market.fields[software.field].standard,
           bestRival: bestRivalLead(market, software.field),
           profit: softwareMonthProfit(world, context.content, def, software),
@@ -364,7 +386,10 @@ final class SoftwareSystem implements TickSystem {
     for (var n = 2; taken.contains(name); n++) {
       name = '${def.startupNames[rng.nextInt(def.startupNames.length)]} $n';
     }
-    final field = rng.nextInt(market.fields.length);
+    // Start-ups sell to consumers: fields sold to businesses come last.
+    final field = rng.nextInt(
+      def.fields.where((field) => !field.business).length,
+    );
     final pace = teamPower(engineers, def.decay) * def.progress;
     market.rivals.add(
       SoftwareRival(
@@ -495,7 +520,7 @@ final class SoftwareSystem implements TickSystem {
     if (software.status != SoftwareStatus.selling || software.offer != null) {
       return;
     }
-    if (software.price.timesInt(software.customers) < def.offerRevenue) return;
+    if (softwareRevenue(world, def, software) < def.offerRevenue) return;
     final rng = context.rng(RngStream.software, _offerKeys + software.id.index);
     if (rng.nextFx() >= def.offerChance) return;
     final buyer = softwareBuyer(world, software.field);
@@ -540,7 +565,7 @@ final class SoftwareSystem implements TickSystem {
       final company = world.companies[software.company.index];
       if (!company.isActive) continue;
       final revenue = Money(
-        mulDivRound(software.price.cents, software.customers, days),
+        mulDivRound(softwareRevenue(world, def, software).cents, 1, days),
       );
       if (revenue > Money.zero) {
         context.ledger.pay(
@@ -578,11 +603,12 @@ final class SoftwareSystem implements TickSystem {
       charge(
         AccountKind.spending,
         EntryReason.serving,
-        revenue.times(def.serving),
+        revenue.times(softwareServing(def, software)),
       );
       // Marketing starts with the first version: before, there is nothing
-      // to sell.
-      if (software.status == SoftwareStatus.selling) {
+      // to sell. Companies buy by tender: no marketing.
+      if (software.status == SoftwareStatus.selling &&
+          !sellsToBusinesses(def, software)) {
         charge(
           AccountKind.marketing,
           EntryReason.marketing,
@@ -660,6 +686,17 @@ void closeSoftware(
       ..software = null;
   }
   final company = world.companies[software.company.index];
+  // Its contracts end, and its bids stand no more.
+  for (final contract in market.contracts) {
+    if (contract.software == software.id) contract.ended = true;
+  }
+  for (final tender in market.tenders) {
+    if (tender.isOpen && tender.bidSoftware == software.id) {
+      tender
+        ..bidSoftware = null
+        ..bidPrice = null;
+    }
+  }
   for (final ip in software.ips) {
     if (ip.status == IpStatus.retired) continue;
     retireIp(
@@ -671,6 +708,8 @@ void closeSoftware(
           : AccountKind.writeOffs,
     );
   }
+  // A business product's customers, its contracts' seats, go too, though
+  // a business field counts no customers.
   (to ?? market.restOf(software.field)).customers += software.customers;
   software
     ..customers = 0

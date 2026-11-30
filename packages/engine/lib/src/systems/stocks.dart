@@ -21,6 +21,7 @@ import 'events.dart';
 import 'factory_sales.dart' show kindMarket;
 import 'national.dart' show currentNational;
 import 'takeovers.dart';
+import 'software_tenders.dart' show SoftwareTenders;
 import 'tick_system.dart';
 
 /// Millionths, the scale moods are kept in.
@@ -968,6 +969,22 @@ Fx _worthRatio(_Worth after, _Worth before) {
   );
 }
 
+/// What company [i] on the stock market sells a month at today's figures:
+/// what its software buyers' budgets rest on.
+Money listingMonthRevenue(WorldState world, ContentDb content, int i) {
+  final def = content.stocks!;
+  final market = world.stocks!;
+  return _month(
+    world,
+    content,
+    def,
+    market,
+    listingOf(def, market, i),
+    market.stocks[i],
+    currentNational(world, content),
+  ).revenue;
+}
+
 /// [listing]'s sales and its profit after interest and tax for a month at
 /// today's figures; given [luck], its books by formula move on a month too,
 /// its margin wandering by that luck.
@@ -1065,11 +1082,18 @@ Fx _worthRatio(_Worth after, _Worth before) {
       if (software == null || rival == null || !rival.selling) {
         return (revenue: Money.zero, profit: Money.zero);
       }
-      final revenue = softwareReferencePrice(
+      var revenue = softwareReferencePrice(
         world,
         software,
         rival.field,
       ).times(rival.price).timesInt(rival.customers);
+      // What it sells companies, in the business fields it sells in.
+      for (final other in world.softwareMarket!.rivals) {
+        if (other.name != rival.name || other.rest || other == rival) continue;
+        revenue += Money(
+          SoftwareTenders.rivalYear(world, software, other).cents ~/ 12,
+        );
+      }
       final profit =
           revenue.times(sector.margin - rival.marketingShare) -
           rival.marketingBudget;

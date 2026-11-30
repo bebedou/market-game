@@ -1076,50 +1076,12 @@ void _directSoftware(
   final today = view.today;
   final goal = director.goalOf(softwareBusiness);
   final growing = goal == Goal.grow || goal == Goal.growFast;
-  final least = switch (goal) {
-    Goal.harvest => Money.zero,
-    Goal.hold => software.marketing,
-    Goal.grow => software.revenue.times(growSoftwareMarketing),
-    Goal.growFast => software.revenue.times(growFastSoftwareMarketing),
-  };
-  var budget = goal == Goal.harvest
-      ? Money.zero
-      : (least > software.marketing ? least : software.marketing);
-  final capped = budget >= maxSoftwareMarketing;
-  if (capped) budget = maxSoftwareMarketing;
-  if (budget != software.marketing) {
-    give(
-      SetSoftwareMarketing(view.actor, software: software.id, budget: budget),
-      SoftwareMarketingSet(
-        today,
-        software: software.id,
-        budget: budget,
-        capped: capped,
-      ),
-    );
-  }
-  final against = switch (goal) {
-    Goal.harvest => harvestSoftwarePrice,
-    Goal.hold => null,
-    Goal.grow => growSoftwarePrice,
-    Goal.growFast => growFastSoftwarePrice,
-  };
-  if (against != null) {
-    final price = software.referencePrice.times(against);
-    final gap = software.price - price;
-    final off = gap.isNegative ? -gap : gap;
-    if (off > price.times(softwarePriceSlack)) {
-      give(
-        SetSoftwarePrice(view.actor, software: software.id, price: price),
-        SoftwarePriceSet(
-          today,
-          software: software.id,
-          price: price,
-          against: against,
-        ),
-      );
-    }
-  }
+  // Business software wins its customers by tender: no marketing, no
+  // price of its own, but bids.
+  final capped = software.business
+      ? false
+      : _marketSoftware(view, software, goal, give);
+  if (software.business) _bidForSoftware(view, content, software, goal, give);
   final def = content.software;
   final current = software.current;
   if (def != null &&
@@ -1217,10 +1179,17 @@ bool _hireForSoftware(
     }
   }
   final months = fast ? hireFastCashMonths : hireCashMonths;
+  // Business software wins its customers by tender: a sales person for
+  // each two who build, one at least; software sold to consumers none.
+  final sellers = software.team.where((p) => p.role == KeyRole.sales).length;
+  final builders = software.team.length - sellers;
+  final wantSales =
+      software.business && sellers < (builders ~/ 2 > 1 ? builders ~/ 2 : 1);
   KeyPersonView? best;
   KeyPersonView? out;
   var bestScore = 0;
   for (final candidate in view.softwareCandidates) {
+    if ((candidate.role == KeyRole.sales) != wantSales) continue;
     final pay = candidate.salary.times(software.wageLevel);
     if (pay <= Money.zero) continue;
     final replaced = full ? weakest[candidate.role] : null;
@@ -1577,4 +1546,128 @@ final class _NationalPlan {
   int budget;
   final List<int> placed;
   final first = <int, ({Money earns, int payback})>{};
+}
+
+/// What a boss bids for business software against the price its recent
+/// tenders were won at: dearer harvesting, keener growing.
+Fx _bidAgainstResults(Goal goal) => switch (goal) {
+  Goal.harvest => const Fx.raw(10500),
+  Goal.hold => Fx.one,
+  Goal.grow => const Fx.raw(9700),
+  Goal.growFast => const Fx.raw(9300),
+};
+
+/// [software]'s bids, for business software: in the open tenders of its
+/// field it may bid for and hasn't, the biggest first, while its sales
+/// people have room, at what its field's tenders were lately won at, a
+/// seat against its field's price, by its goal; never under
+/// [leastSoftwareBid] of the field's price nor over [mostSoftwareBid].
+void _bidForSoftware(
+  Observation view,
+  ContentDb content,
+  SoftwareView software,
+  Goal goal,
+  void Function(Command? command, Memo memo) give,
+) {
+  if (software.status != SoftwareStatus.selling) return;
+  var room = software.salesCapacity - software.bidsOpen;
+  if (room <= 0) return;
+  final won = <Fx>[
+    for (final result in software.results)
+      if (result.winningPrice case final price?
+          when result.reference > Money.zero)
+        Fx.raw(mulDivRound(price.cents, Fx.scale, result.reference.cents)),
+  ]..sort((a, b) => a.raw.compareTo(b.raw));
+  final usual = won.isEmpty ? const Fx.raw(9500) : won[won.length ~/ 2];
+  var against = usual * _bidAgainstResults(goal);
+  if (against < leastSoftwareBid) against = leastSoftwareBid;
+  if (against > mostSoftwareBid) against = mostSoftwareBid;
+  final open = [
+    for (final tender in software.tenders)
+      if (tender.bidSoftware == null &&
+          software.lead >= tender.floor &&
+          software.references >= tender.references)
+        tender,
+  ]..sort((a, b) => b.seats.compareTo(a.seats));
+  for (final tender in open) {
+    if (room <= 0) break;
+    final price = tender.reference.times(against);
+    give(
+      BidSoftwareTender(
+        view.actor,
+        software: software.id,
+        tender: tender.number,
+        price: price,
+      ),
+      SoftwareBidPlaced(
+        view.today,
+        software: software.id,
+        buyer: tender.buyer.name,
+        seats: tender.seats,
+        price: price,
+      ),
+    );
+    room--;
+  }
+}
+
+/// The least and most a boss bids a seat for business software, against
+/// its field's price.
+const leastSoftwareBid = Fx.raw(6000);
+const mostSoftwareBid = Fx.raw(12000);
+
+/// [software]'s marketing and price by [goal], sold to consumers: whether
+/// its marketing is at the most a software company may spend.
+bool _marketSoftware(
+  Observation view,
+  SoftwareView software,
+  Goal goal,
+  void Function(Command? command, Memo memo) give,
+) {
+  final today = view.today;
+  final least = switch (goal) {
+    Goal.harvest => Money.zero,
+    Goal.hold => software.marketing,
+    Goal.grow => software.revenue.times(growSoftwareMarketing),
+    Goal.growFast => software.revenue.times(growFastSoftwareMarketing),
+  };
+  var budget = goal == Goal.harvest
+      ? Money.zero
+      : (least > software.marketing ? least : software.marketing);
+  final capped = budget >= maxSoftwareMarketing;
+  if (capped) budget = maxSoftwareMarketing;
+  if (budget != software.marketing) {
+    give(
+      SetSoftwareMarketing(view.actor, software: software.id, budget: budget),
+      SoftwareMarketingSet(
+        today,
+        software: software.id,
+        budget: budget,
+        capped: capped,
+      ),
+    );
+  }
+  final against = switch (goal) {
+    Goal.harvest => harvestSoftwarePrice,
+    Goal.hold => null,
+    Goal.grow => growSoftwarePrice,
+    Goal.growFast => growFastSoftwarePrice,
+  };
+  if (against != null) {
+    final price = software.referencePrice.times(against);
+    final gap = software.price - price;
+    final off = gap.isNegative ? -gap : gap;
+    if (off > price.times(softwarePriceSlack)) {
+      give(
+        SetSoftwarePrice(view.actor, software: software.id, price: price),
+        SoftwarePriceSet(
+          today,
+          software: software.id,
+          price: price,
+          against: against,
+        ),
+      );
+    }
+  }
+  return capped;
 }

@@ -62,13 +62,16 @@ void main() {
       game.world.companies[software.company.index];
 
   group('fields', () {
-    test('the prototype splits the world market into four fields, each '
+    test('the prototype splits the consumer market into four fields, each '
         'with its rivals and everyone else', () {
       final content = loadScenario(prototypeJson);
       final def = content.software!;
       final market = initialSoftwareMarket(def, content.startDay);
       expect(
-        [for (final field in def.fields) field.id],
+        [
+          for (final field in def.fields)
+            if (!field.business) field.id,
+        ],
         ['productivity', 'games', 'media', 'finance'],
       );
       expect(market.customers, def.customers);

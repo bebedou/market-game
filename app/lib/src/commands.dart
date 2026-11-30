@@ -371,6 +371,13 @@ String describeCommand(Command command, ContentDb content, Observation view) {
         'effort': percent(effort, decimals: 0),
       },
     ),
+    BidSoftwareTender(:final software, :final price) => tr(
+      'commands.bidSoftwareTender',
+      {'name': softwareName(view, software), 'price': money(price)},
+    ),
+    WithdrawSoftwareBid(:final software) => tr('commands.withdrawSoftwareBid', {
+      'name': softwareName(view, software),
+    }),
     ShutDownSoftware(:final software) => tr('commands.shutDownSoftware', {
       'name': softwareName(view, software),
     }),

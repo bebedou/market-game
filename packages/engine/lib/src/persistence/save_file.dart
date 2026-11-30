@@ -18,6 +18,7 @@ import '../state/game_start.dart';
 import '../state/growth.dart';
 import '../state/sleepers.dart';
 import '../state/software.dart';
+import '../state/software_tenders.dart' show softwareTendersVersion;
 import '../state/software_rules.dart' show earnedStage, shareOut;
 import '../state/stocks.dart';
 import '../state/store.dart' show fixedAssetsVersion, shopSizesVersion;
@@ -217,6 +218,7 @@ final class SaveData {
       settleListedAssets(world, content);
     }
     if (version < techStagesVersion) _splitSoftwareMarket(world, content);
+    if (version < softwareTendersVersion) _addBusinessFields(world, content);
     if (version < _structureVersion) {
       if (growthProblem(world, content) case final problem?) {
         throw FormatException(
@@ -683,10 +685,13 @@ void _splitSoftwareMarket(WorldState world, ContentDb content) {
   if (def == null || market == null) return;
   final old = market.fields.single;
   final today = world.today;
+  // Fields sold to businesses come after those sold to consumers, and
+  // come later (see _addBusinessFields).
+  final consumer = def.fields.where((field) => !field.business).length;
   market.fields
     ..clear()
     ..addAll([
-      for (final _ in def.fields)
+      for (var i = 0; i < consumer; i++)
         SoftwareField(standard: old.standard, customers: 0),
     ]);
   final start = market.rivals.isEmpty ? today : market.rivals.first.founded;
@@ -699,7 +704,7 @@ void _splitSoftwareMarket(WorldState world, ContentDb content) {
     final named = def.rivals.indexWhere((r) => !r.rest && r.name == rival.name);
     rival.startup = named < 0 || rival.founded != start;
     rival.field = rival.startup
-        ? rival.id.index % def.fields.length
+        ? rival.id.index % consumer
         : def.rivals[named].field;
     final halfAge = def.fields[rival.field].ageing * 365 ~/ 2;
     final age = rival.startup
@@ -720,9 +725,11 @@ void _splitSoftwareMarket(WorldState world, ContentDb content) {
     );
   }
   if (rest != null) {
-    final shares = [for (final _ in def.fields) Fx.zero];
+    final shares = [for (var i = 0; i < consumer; i++) Fx.zero];
     for (final rival in def.rivals) {
-      if (rival.rest) shares[rival.field] = rival.share;
+      if (rival.rest && rival.field < consumer) {
+        shares[rival.field] = rival.share;
+      }
     }
     final split = shareOut(rest.customers, [
       for (final share in shares) share.raw,
@@ -732,7 +739,7 @@ void _splitSoftwareMarket(WorldState world, ContentDb content) {
       ..field = 0
       ..customers = split[0] + left
       ..customersBefore = rest.customers;
-    for (var field = 1; field < def.fields.length; field++) {
+    for (var field = 1; field < consumer; field++) {
       final restDef = def.rivals.firstWhere(
         (rival) => rival.rest && rival.field == field,
       );
@@ -769,5 +776,30 @@ void _splitSoftwareMarket(WorldState world, ContentDb content) {
   }
   for (final field in market.fields) {
     field.customersBefore = field.customers;
+  }
+}
+
+/// A save from before companies bought software (format 48 or earlier)
+/// gains the scenario's business fields, at its first field's standard,
+/// and their rivals as the scenario sets them out, appended.
+void _addBusinessFields(WorldState world, ContentDb content) {
+  final def = content.software;
+  final market = world.softwareMarket;
+  if (def == null || market == null) return;
+  final standard = market.fields.first.standard;
+  while (market.fields.length < def.fields.length) {
+    market.fields.add(SoftwareField(standard: standard, customers: 0));
+  }
+  for (final (i, rival) in def.rivals.indexed) {
+    if (!def.fields[rival.field].business) continue;
+    market.rivals.add(
+      rivalFromDef(
+        def,
+        i,
+        SoftwareRivalId(market.rivals.length),
+        world.today,
+        standard,
+      ),
+    );
   }
 }

@@ -1,4 +1,5 @@
 import '../content/content_db.dart';
+import '../content/software_def.dart';
 import '../core/calendar.dart';
 import '../core/fx.dart';
 import '../core/ids.dart';
@@ -7,6 +8,7 @@ import '../core/safe_int.dart';
 import '../state/factory.dart' show firstOfMonth, monthOf;
 import '../state/software.dart';
 import '../state/software_rules.dart';
+import '../state/software_tenders.dart';
 import '../state/talent.dart';
 import '../state/world_state.dart';
 import 'observation.dart' show KeyPersonView, candidateViews;
@@ -44,6 +46,48 @@ typedef RivalView = ({
   int ipDays,
 });
 
+/// A company's tender for business software, as anyone sees it, with the
+/// owner's bid if they made one.
+typedef SoftwareTenderView = ({
+  int number,
+  int field,
+  SoftwareBuyer buyer,
+  int seats,
+  int months,
+
+  /// The least lead over the field's standard it asks.
+  Fx floor,
+
+  /// The field's price a seat a month when it opened, and what a vendor's
+  /// contracts must come to a year to bid.
+  Money reference,
+  Money references,
+  Day opens,
+  Day closes,
+  bool renewal,
+  SoftwareTenderStatus status,
+  SoftwareId? bidSoftware,
+  Money? bidPrice,
+  String? winner,
+  Money? winningPrice,
+});
+
+/// A contract of a software company's, as its owner sees it.
+typedef SoftwareContractView = ({
+  int number,
+  SoftwareBuyer buyer,
+  int seats,
+  Money price,
+
+  /// What it bills a month now.
+  Money monthly,
+  Fx floor,
+  Day starts,
+  Day ends,
+  int renewals,
+  bool ended,
+});
+
 /// One field of the software market as anyone sees it.
 typedef FieldView = ({
   /// Its key in the scenario: `productivity`, `games` and so on.
@@ -62,6 +106,10 @@ typedef FieldView = ({
 
   /// The years over which its IPs' age doubles how hard they are to build.
   int ageing,
+
+  /// Whether companies buy it, and what its buyers spend on it a year.
+  bool business,
+  Money budget,
 });
 
 /// The software market as anyone sees it.
@@ -191,6 +239,14 @@ final class SoftwareView {
     required this.nextSeries,
     required this.maxRoundShare,
     required this.offer,
+    this.business = false,
+    this.contracts = const [],
+    this.tenders = const [],
+    this.results = const [],
+    this.salesCapacity = 0,
+    this.bidsOpen = 0,
+    this.salesEdge = Fx.zero,
+    this.references = Money.zero,
   });
 
   final SoftwareId id;
@@ -302,6 +358,20 @@ final class SoftwareView {
   /// A rival's standing offer, if any.
   final SoftwareOfferView? offer;
 
+  /// Whether it sells to businesses, by tender. If so: its contracts,
+  /// running and lately ended; its field's open tenders; the tenders
+  /// lately closed there, newest first; how many tenders its sales people
+  /// may bid in at once and are bidding in, the edge they give a bid; and
+  /// what its running contracts bring in a year, its references.
+  final bool business;
+  final List<SoftwareContractView> contracts;
+  final List<SoftwareTenderView> tenders;
+  final List<SoftwareTenderView> results;
+  final int salesCapacity;
+  final int bidsOpen;
+  final Fx salesEdge;
+  final Money references;
+
   /// The owner's share of what the company is worth, on paper.
   Money get yourWorth => worth.worth.times(stake);
 
@@ -364,8 +434,12 @@ SoftwareMarketView? softwareMarketViewOf(WorldState world, ContentDb content) {
           share: all <= 0
               ? Fx.zero
               : Fx.raw(mulDivRound(field.customers, Fx.scale, all)),
-          referencePrice: softwareReferencePrice(world, def, i),
+          referencePrice: def.fields[i].business
+              ? _seatPrice(world, def, i)
+              : softwareReferencePrice(world, def, i),
           ageing: def.fields[i].ageing,
+          business: def.fields[i].business,
+          budget: field.budget,
         ),
     ]),
     rivals: List.unmodifiable([
@@ -392,7 +466,9 @@ SoftwareView softwareViewOf(
   final market = world.softwareMarket!;
   final today = world.today;
   final field = market.fields[software.field];
-  final reference = softwareReferencePrice(world, def, software.field);
+  final reference = sellsToBusinesses(def, software)
+      ? _seatPrice(world, def, software.field)
+      : softwareReferencePrice(world, def, software.field);
   final rise = fieldRise(def, software.field);
   final lead = software.level - field.standard;
   final power = softwareBuildPower(world, def, software.id, shown: true);
@@ -435,10 +511,13 @@ SoftwareView softwareViewOf(
   final people = softwarePeople(world, software.id);
   final payroll = softwarePayroll(world, content, def, software);
   final office = softwareOffice(world, def, software);
-  final revenue = software.price.timesInt(software.customers);
+  final revenue = softwareRevenue(world, def, software);
   final selling = software.status == SoftwareStatus.selling;
+  final business = sellsToBusinesses(def, software);
   final monthProfit = softwareMonthProfit(world, content, def, software);
-  final perCustomer = software.price - software.price.times(def.serving);
+  final perCustomer = business
+      ? Money.zero
+      : software.price - software.price.times(def.serving);
   final costs = payroll + office + software.marketing;
   final breakEven = perCustomer <= Money.zero
       ? 0
@@ -539,7 +618,7 @@ SoftwareView softwareViewOf(
     wageLevel: level,
     payroll: payroll,
     office: office,
-    serving: def.serving,
+    serving: softwareServing(def, software),
     revenue: revenue,
     monthProfit: monthProfit,
     breakEven: breakEven,
@@ -552,6 +631,43 @@ SoftwareView softwareViewOf(
         : _monthsAfter(last.day, def.roundMonths, world.today),
     nextSeries: round?.series,
     maxRoundShare: round?.share ?? Fx.zero,
+    business: business,
+    contracts: business
+        ? List.unmodifiable([
+            for (final contract in market.contracts.reversed)
+              if (contract.software == software.id)
+                (
+                  number: contract.number,
+                  buyer: contract.buyer,
+                  seats: contract.current,
+                  price: contract.price,
+                  monthly: contract.monthly,
+                  floor: contract.floor,
+                  starts: contract.starts,
+                  ends: contract.ends,
+                  renewals: contract.renewals,
+                  ended: !contract.runsOn(world.today),
+                ),
+          ])
+        : const [],
+    tenders: business
+        ? List.unmodifiable([
+            for (final tender in market.tenders)
+              if (tender.isOpen && tender.field == software.field)
+                _tenderView(tender),
+          ])
+        : const [],
+    results: business
+        ? List.unmodifiable([
+            for (final tender in market.tenders.reversed)
+              if (!tender.isOpen && tender.field == software.field)
+                _tenderView(tender),
+          ])
+        : const [],
+    salesCapacity: softwareSalesCapacity(world, software.id),
+    bidsOpen: softwareBidsOpen(market, software.id),
+    salesEdge: softwareSalesEdge(world, def, software.id, shown: true),
+    references: softwareReferences(world, software.id),
     offer: offer == null || !company.isActive
         ? null
         : (
@@ -588,3 +704,29 @@ Day _monthsAfter(Day day, int months, Day today) {
   if (monthOf(today) >= target) return today;
   return firstOfMonth(target);
 }
+
+SoftwareTenderView _tenderView(SoftwareTender tender) => (
+  number: tender.number,
+  field: tender.field,
+  buyer: tender.buyer,
+  seats: tender.seats,
+  months: tender.months,
+  floor: tender.floor,
+  reference: tender.reference,
+  references: tender.references,
+  opens: tender.opens,
+  closes: tender.closes,
+  renewal: tender.renewal,
+  status: tender.status,
+  bidSoftware: tender.bidSoftware,
+  bidPrice: tender.bidPrice,
+  winner: tender.winner,
+  winningPrice: tender.winningPrice,
+);
+
+/// A business field's price a seat a month today.
+Money _seatPrice(WorldState world, SoftwareDef def, int field) => def
+    .business!
+    .seatPrice
+    .times(def.fields[field].price)
+    .times(world.macro.priceIndex);

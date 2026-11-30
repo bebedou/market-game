@@ -86,7 +86,9 @@ owner's layout A: terms, a chain's request, asking a new price, breaking),
 the holding, `StartSoftwarePage`, and a software company's page in the
 owner's layout C of 2026-11-29 with layout B's IP register: `SoftwarePage`
 with its stage, the four figures it is judged on, the next stage's tests,
-the IP register and `RaceChart`, then
+the IP register and `RaceChart`, then for business software the sales
+desk ([sales_desk_software.dart](../app/lib/src/screens/sales_desk_software.dart),
+`SoftwareSalesDesk` in layout A and `SoftwareBidPage`), and
 `SoftwareProductPage`, `SoftwarePeoplePage`, `SoftwareCustomersPage`,
 `SoftwareMarketPage`, `SoftwareFundingPage`),
 [guide.dart](../app/lib/src/screens/guide.dart) (`HowToPlayScreen`).

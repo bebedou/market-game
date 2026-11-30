@@ -13,7 +13,14 @@ enum KeyRole {
 
   /// Multiplies the quality a generation gains.
   designer,
+
+  /// Wins a business software company's tenders: software only, one tender
+  /// at a time each, the strongest on better terms.
+  sales,
 }
+
+/// The roles a lab or a software company's team builds with.
+const buildingRoles = [KeyRole.engineer, KeyRole.designer];
 
 /// Append only.
 enum KeyStatus {
@@ -125,17 +132,18 @@ int drawLevel(TalentDef def, Rng rng) {
 }
 
 /// A candidate drawn from [rng] for a lab, or for software work if
-/// [forSoftware]: a role, a level as common as [def] has it, and a repute
-/// that is right half the time, a level short a quarter and a level over a
-/// quarter.
+/// [forSoftware]: one of [roles], a level as common as [def] has it, and a
+/// repute that is right half the time, a level short a quarter and a level
+/// over a quarter.
 KeyPerson newCandidate(
   TalentDef def,
   KeyPersonId id,
   Day day,
   Rng rng, {
   bool forSoftware = false,
+  List<KeyRole> roles = buildingRoles,
 }) {
-  final role = KeyRole.values[rng.nextInt(KeyRole.values.length)];
+  final role = roles[rng.nextInt(roles.length)];
   final level = drawLevel(def, rng);
   var repute = level + const [-1, 0, 0, 1][rng.nextInt(4)];
   if (repute < 0) repute = 0;

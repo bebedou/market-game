@@ -320,6 +320,35 @@ final class SoftwareGenerationLaunched extends TickEvent {
   final int generation;
 }
 
+/// A company opened a tender for business software.
+final class SoftwareTenderOpened extends TickEvent {
+  const SoftwareTenderOpened({required this.number});
+
+  final int number;
+}
+
+/// A tender the player's software bid in closed, [won] or not.
+final class SoftwareTenderClosed extends TickEvent {
+  const SoftwareTenderClosed({required this.number, required this.won});
+
+  final int number;
+  final bool won;
+}
+
+/// A contract of the player's software came to its end and [renewed], or
+/// ended: not renewed, or its software or buyer gone.
+final class SoftwareContractEnded extends TickEvent {
+  const SoftwareContractEnded({
+    required this.number,
+    required this.software,
+    required this.renewed,
+  });
+
+  final int number;
+  final SoftwareId software;
+  final bool renewed;
+}
+
 /// A rival launched a new generation of its IP.
 final class RivalRenewed extends TickEvent {
   const RivalRenewed({required this.rival, required this.generation});

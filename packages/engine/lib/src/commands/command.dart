@@ -521,6 +521,17 @@ sealed class Command {
         software: SoftwareId(reader.readInt()),
         effort: Fx.raw(reader.readInt()),
       ),
+      BidSoftwareTender.tag => BidSoftwareTender(
+        actor,
+        software: SoftwareId(reader.readInt()),
+        tender: reader.readInt(),
+        price: Money(reader.readInt()),
+      ),
+      WithdrawSoftwareBid.tag => WithdrawSoftwareBid(
+        actor,
+        software: SoftwareId(reader.readInt()),
+        tender: reader.readInt(),
+      ),
       _ => throw FormatException('Unknown command tag $tag'),
     };
   }
@@ -2796,4 +2807,64 @@ final class SetGenerationEffort extends Command {
   String toString() =>
       'SetGenerationEffort(actor: ${actor.index}, '
       'software: ${software.index}, effort: ${effort.toDecimalString()})';
+}
+
+/// Bids [price] a seat a month for [software] in company tender [tender],
+/// in place of any bid it has there.
+final class BidSoftwareTender extends Command {
+  const BidSoftwareTender(
+    super.actor, {
+    required this.software,
+    required this.tender,
+    required this.price,
+  });
+
+  static const int tag = 74;
+
+  final SoftwareId software;
+  final int tender;
+  final Money price;
+
+  @override
+  void write(StateWriter writer) {
+    writer
+      ..writeInt(tag)
+      ..writeInt(actor.index)
+      ..writeInt(software.index)
+      ..writeInt(tender)
+      ..writeInt(price.cents);
+  }
+
+  @override
+  String toString() =>
+      'BidSoftwareTender(actor: ${actor.index}, software: ${software.index}, '
+      'tender: $tender, price: ${price.toDecimalString()})';
+}
+
+/// Withdraws [software]'s bid in company tender [tender].
+final class WithdrawSoftwareBid extends Command {
+  const WithdrawSoftwareBid(
+    super.actor, {
+    required this.software,
+    required this.tender,
+  });
+
+  static const int tag = 75;
+
+  final SoftwareId software;
+  final int tender;
+
+  @override
+  void write(StateWriter writer) {
+    writer
+      ..writeInt(tag)
+      ..writeInt(actor.index)
+      ..writeInt(software.index)
+      ..writeInt(tender);
+  }
+
+  @override
+  String toString() =>
+      'WithdrawSoftwareBid(actor: ${actor.index}, '
+      'software: ${software.index}, tender: $tender)';
 }

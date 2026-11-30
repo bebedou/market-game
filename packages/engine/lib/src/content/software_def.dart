@@ -80,6 +80,8 @@ final class SoftwareDef implements TalentDef {
     required this.generationGap,
     required this.renewalStep,
     required this.renewalSpread,
+    this.salesCandidates = 0,
+    this.business,
   });
 
   /// Customers in the world at the start: everyone who pays for software.
@@ -270,6 +272,14 @@ final class SoftwareDef implements TalentDef {
   final Fx renewalStep;
   final Fx renewalSpread;
 
+  /// How many sales people the market for software people offers at a
+  /// time, beside its [candidates] who build.
+  final int salesCandidates;
+
+  /// How companies buy business software, if the scenario sells any: the
+  /// fields with [SoftwareFieldDef.sectors].
+  final SoftwareBusinessDef? business;
+
   /// The most of its company the next round may sell, after [raised]
   /// rounds; null once every round is raised.
   Fx? roundShare(int raised) =>
@@ -289,6 +299,7 @@ final class SoftwareFieldDef {
     required this.draw,
     required this.reach,
     required this.ageing,
+    this.sectors = const [],
   });
 
   /// Its key: `productivity`, `games`, `media` or `finance` in the
@@ -312,6 +323,101 @@ final class SoftwareFieldDef {
   /// The years over which an IP's age doubles how hard progress on it is:
   /// after that many years, a team builds it half as fast.
   final int ageing;
+
+  /// For a field of business software, the stock market's sectors whose
+  /// companies buy it, by key; empty for a field sold to consumers, which
+  /// then has its [share] of the world's customers.
+  final List<String> sectors;
+
+  /// Whether companies buy it, by tenders and contracts.
+  bool get business => sectors.isNotEmpty;
+}
+
+/// How companies buy business software (see `SoftwareTenders`): what they
+/// spend, how they put it out to tender, and the contracts they sign.
+final class SoftwareBusinessDef {
+  const SoftwareBusinessDef({
+    required this.seatPrice,
+    required this.softwareShare,
+    required this.tenders,
+    required this.minLot,
+    required this.maxLot,
+    required this.minYears,
+    required this.maxYears,
+    required this.minFloor,
+    required this.maxFloor,
+    required this.openDays,
+    required this.openLot,
+    required this.references,
+    required this.serving,
+    required this.quality,
+    required this.salesEdge,
+    required this.maxSalesEdge,
+    required this.pushBack,
+    required this.ease,
+    required this.maxDiscount,
+    required this.bidSpread,
+    required this.renewPrice,
+    required this.keptMonths,
+  });
+
+  /// What a seat costs a month at a price index of one, before a field's
+  /// [SoftwareFieldDef.price].
+  final Money seatPrice;
+
+  /// The share of what a company spends on IT services that buys software
+  /// products: its budget is its revenue times its sector's IT spend
+  /// (`SectorDef.it`) times this.
+  final Fx softwareShare;
+
+  /// The tenders a field opens a month, each for one of its buyers drawn
+  /// at random: a lot of [minLot] to [maxLot] of its budget, for [minYears]
+  /// to [maxYears], asking a lead over the standard from [minFloor] to
+  /// [maxFloor], open [openDays].
+  final int tenders;
+  final Fx minLot;
+  final Fx maxLot;
+  final int minYears;
+  final int maxYears;
+  final Fx minFloor;
+  final Fx maxFloor;
+  final int openDays;
+
+  /// A lot worth less than [openLot] a year, at a price index of one, is
+  /// open to any vendor; a bigger one only to vendors whose contracts come
+  /// to [references] of its value a year.
+  final Money openLot;
+  final Fx references;
+
+  /// The share of a contract's revenue its implementation and support
+  /// cost.
+  final Fx serving;
+
+  /// How much a bid's lead over the floor counts against its price: a bid
+  /// is weighed at its price times e to the minus this times that lead,
+  /// less its sales edge.
+  final Fx quality;
+
+  /// The sales edge a unit of sales people's power gives a bid, as a share
+  /// off its weighed price, and the most it gives.
+  final Fx salesEdge;
+  final Fx maxSalesEdge;
+
+  /// How far a named rival deepens its discount on losing a tender to the
+  /// player, and eases it on winning one, the deepest it goes, and how far
+  /// each rival's bid strays either way.
+  final Fx pushBack;
+  final Fx ease;
+  final Fx maxDiscount;
+  final Fx bidSpread;
+
+  /// A contract renews at its end if its software still meets its floor
+  /// and its price is at most [renewPrice] times the field's; otherwise its
+  /// buyer puts it out to tender again.
+  final Fx renewPrice;
+
+  /// The months a closed tender stays on record, for the results shown.
+  final int keptMonths;
 }
 
 /// A rival at the start: its field, its share of the world's customers,

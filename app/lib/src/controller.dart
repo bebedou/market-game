@@ -1473,6 +1473,65 @@ class SimulationController extends ChangeNotifier {
               'generation': generation,
             }),
           );
+        case SoftwareTenderOpened(:final number):
+          final tender = _softwareTender(after, number);
+          if (tender != null &&
+              after.companies.any(
+                (c) =>
+                    (c.software?.running ?? false) &&
+                    c.software!.business &&
+                    c.software!.field == tender.field,
+              )) {
+            add(
+              AlertKind.offer,
+              tr('alerts.softwareTenderOpened', {
+                'buyer': tender.buyer.name,
+                'seats': tender.seats,
+                'date': shortDate(tender.closes),
+              }),
+            );
+          }
+        case SoftwareTenderClosed(:final number, :final won):
+          final tender = _softwareTender(after, number);
+          if (tender != null) {
+            add(
+              AlertKind.offer,
+              won
+                  ? tr('alerts.softwareTenderWon', {
+                      'buyer': tender.buyer.name,
+                      'seats': tender.seats,
+                      'price': money(tender.winningPrice ?? Money.zero),
+                    })
+                  : tr('alerts.softwareTenderLost', {
+                      'buyer': tender.buyer.name,
+                      'winner': tender.winner ?? '',
+                      'price': money(tender.winningPrice ?? Money.zero),
+                    }),
+            );
+          }
+        case SoftwareContractEnded(
+              :final number,
+              :final software,
+              :final renewed,
+            )
+            when after.companies.any((c) => c.software?.id == software):
+          final contract = after.companies
+              .map((c) => c.software)
+              .whereType<SoftwareView>()
+              .expand((s) => s.contracts)
+              .where((c) => c.number == number)
+              .firstOrNull;
+          if (contract != null) {
+            add(
+              AlertKind.stores,
+              tr(
+                renewed
+                    ? 'alerts.softwareContractRenewed'
+                    : 'alerts.softwareContractEnded',
+                {'buyer': contract.buyer.name},
+              ),
+            );
+          }
         case RivalRenewed(:final rival, :final generation)
             when after.companies.any(
               (c) =>
@@ -1898,3 +1957,16 @@ bool _sameGoals(Map<String, Goal>? a, Map<String, Goal> b) =>
     a != null &&
     a.length == b.length &&
     a.entries.every((entry) => b[entry.key] == entry.value);
+
+/// Tender [number] as one of [view]'s business software companies sees it,
+/// open or lately closed; null if none sees it.
+SoftwareTenderView? _softwareTender(Observation view, int number) {
+  for (final company in view.companies) {
+    final software = company.software;
+    if (software == null || !software.business) continue;
+    for (final tender in [...software.tenders, ...software.results]) {
+      if (tender.number == number) return tender;
+    }
+  }
+  return null;
+}

@@ -10,6 +10,7 @@ import '../core/safe_int.dart';
 import 'factory.dart' show FactoryStatus;
 import 'stocks.dart';
 import 'software.dart';
+import 'software_tenders.dart';
 import 'store.dart' show StoreStatus;
 import 'talent.dart';
 import 'world_state.dart';
@@ -51,7 +52,8 @@ Fx softwarePower(
 ], def.decay);
 
 /// What [software]'s whole team builds with: its engineers in full and its
-/// designers at [SoftwareDef.designerBuild], the best first.
+/// designers at [SoftwareDef.designerBuild], the best first; its sales
+/// people build nothing.
 Fx softwareBuildPower(
   WorldState world,
   SoftwareDef def,
@@ -59,10 +61,13 @@ Fx softwareBuildPower(
   bool shown = false,
 }) => teamPower([
   for (final person in softwarePeople(world, software))
-    def
-            .levels[shown ? person.shownLevel(def.revealMonths) : person.level]
-            .power *
-        (person.role == KeyRole.designer ? def.designerBuild : Fx.one),
+    if (person.role != KeyRole.sales)
+      def
+              .levels[shown
+                  ? person.shownLevel(def.revealMonths)
+                  : person.level]
+              .power *
+          (person.role == KeyRole.designer ? def.designerBuild : Fx.one),
 ], def.decay);
 
 /// The level a month of [power]'s work adds to a product [lead] ahead of
@@ -295,9 +300,35 @@ Money softwarePayroll(
   ).fold(Money.zero, (sum, person) => sum + softwareSalary(def, person, level));
 }
 
-/// What [software]'s offices cost a month, for its team.
-/// What a month leaves [software] after its costs, as things stand: its
-/// customers' payments less serving them, its marketing once selling, its
+/// Whether [software] sells to businesses, by tender, not to consumers.
+bool sellsToBusinesses(SoftwareDef def, Software software) =>
+    def.fields[software.field].business;
+
+/// What [software] bills a month as things stand: its customers at its
+/// price, or, sold to businesses, its contracts running today.
+Money softwareRevenue(WorldState world, SoftwareDef def, Software software) {
+  if (!sellsToBusinesses(def, software)) {
+    return software.price.timesInt(software.customers);
+  }
+  final today = world.today;
+  var revenue = Money.zero;
+  for (final contract in world.softwareMarket!.contracts) {
+    if (contract.software == software.id && contract.runsOn(today)) {
+      revenue += contract.monthly;
+    }
+  }
+  return revenue;
+}
+
+/// The share of its revenue serving [software]'s customers costs: its
+/// implementation and support, sold to businesses.
+Fx softwareServing(SoftwareDef def, Software software) =>
+    sellsToBusinesses(def, software) && def.business != null
+    ? def.business!.serving
+    : def.serving;
+
+/// What a month leaves [software] after its costs, as things stand: what
+/// it bills less serving its customers, its marketing once selling, its
 /// office and its team.
 Money softwareMonthProfit(
   WorldState world,
@@ -305,12 +336,12 @@ Money softwareMonthProfit(
   SoftwareDef def,
   Software software,
 ) {
-  final revenue = software.price.timesInt(software.customers);
+  final revenue = softwareRevenue(world, def, software);
   final marketing = software.status == SoftwareStatus.selling
       ? software.marketing
       : Money.zero;
   return revenue -
-      revenue.times(def.serving) -
+      revenue.times(softwareServing(def, software)) -
       marketing -
       softwareOffice(world, def, software) -
       softwarePayroll(world, content, def, software);
@@ -419,7 +450,7 @@ SoftwareWorth softwareWorth(
   Software software,
 ) {
   final company = world.companies[software.company.index];
-  final yearRevenue = software.price.timesInt(software.customers * 12);
+  final yearRevenue = softwareRevenue(world, def, software).timesInt(12);
   final growth = softwareGrowth(software);
   final rising = growth > Fx.zero ? growth : Fx.zero;
   final economy =
@@ -547,7 +578,7 @@ SoftwareStage earnedStage(
   var stage = software.stage;
   if (stage == SoftwareStage.startUp &&
       software.status == SoftwareStatus.selling &&
-      software.price.timesInt(software.customers * 12) >=
+      softwareRevenue(world, def, software).timesInt(12) >=
           def.scaleUpRevenue.times(world.macro.priceIndex)) {
     stage = SoftwareStage.scaleUp;
   }
@@ -715,3 +746,92 @@ List<int> shareOut(int amount, List<int> weights) {
 /// market of billions.
 int partsOf(int part, int whole) =>
     whole <= 0 ? 0 : mulDivRound(part, 100000, whole);
+
+/// The sales edge [software]'s sales people give its bids: their power
+/// times [SoftwareBusinessDef.salesEdge], at most its `maxSalesEdge`, the
+/// best counting in full as a team's do, as its owner takes them to be
+/// with [shown].
+Fx softwareSalesEdge(
+  WorldState world,
+  SoftwareDef def,
+  SoftwareId software, {
+  bool shown = false,
+}) {
+  final business = def.business;
+  if (business == null) return Fx.zero;
+  final edge =
+      softwarePower(world, def, software, KeyRole.sales, shown: shown) *
+      business.salesEdge;
+  return edge > business.maxSalesEdge ? business.maxSalesEdge : edge;
+}
+
+/// How many tenders [software] may have bids in at once: one a sales
+/// person.
+int softwareSalesCapacity(WorldState world, SoftwareId software) => [
+  for (final person in softwarePeople(world, software))
+    if (person.role == KeyRole.sales) person,
+].length;
+
+/// The open tenders [software] has bid in.
+int softwareBidsOpen(SoftwareMarket market, SoftwareId software) => market
+    .tenders
+    .where((tender) => tender.isOpen && tender.bidSoftware == software)
+    .length;
+
+/// What [software]'s contracts running today bring in a year: its
+/// references, for tenders that ask some.
+Money softwareReferences(WorldState world, SoftwareId software) {
+  var year = Money.zero;
+  for (final contract in world.softwareMarket!.contracts) {
+    if (contract.software == software && contract.runsOn(world.today)) {
+      year += contract.monthly.timesInt(12);
+    }
+  }
+  return year;
+}
+
+/// A bid of [price] a seat for software [lead] over its field's standard,
+/// on a tender asking [floor], with [edge] of sales edge, as the buyer
+/// weighs it: lower is better.
+Money weighedBid(
+  SoftwareBusinessDef business,
+  Money price,
+  Fx lead,
+  Fx floor,
+  Fx edge,
+) {
+  final over = lead - floor;
+  final quality = over > Fx.zero ? expNeg(business.quality * over) : Fx.one;
+  return price.times(quality).times(Fx.one - edge);
+}
+
+/// Why [software] may not bid for [tender] at [price] as things stand, as
+/// a refusal's key; null if it may.
+String? softwareBidProblem(
+  WorldState world,
+  SoftwareDef def,
+  Software software,
+  SoftwareTender tender,
+  Money price,
+) {
+  if (!tender.isOpen) return 'tenderClosed';
+  if (software.field != tender.field) return 'tenderWrongField';
+  if (software.status != SoftwareStatus.selling) return 'notSellingYet';
+  final market = world.softwareMarket!;
+  if (software.level - market.fields[tender.field].standard < tender.floor) {
+    return 'belowTenderFloor';
+  }
+  if (softwareReferences(world, software.id) < tender.references) {
+    return 'tenderReferences';
+  }
+  final bidding = tender.bidSoftware == software.id;
+  if (!bidding &&
+      softwareBidsOpen(market, software.id) >=
+          softwareSalesCapacity(world, software.id)) {
+    return 'noSalesCapacity';
+  }
+  if (price <= Money.zero || price > tender.reference.timesInt(3)) {
+    return 'bidPriceRange';
+  }
+  return null;
+}

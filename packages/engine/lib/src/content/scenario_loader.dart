@@ -1372,6 +1372,7 @@ StocksDef _stocks(
           capital: node.has('capital')
               ? node.nonNegativeFx('capital')
               : Fx.zero,
+          it: node.has('it') ? node.fraction('it') : Fx.zero,
           output: List.unmodifiable(output),
         ),
       );
@@ -1400,6 +1401,7 @@ StocksDef _stocks(
           capital: node.has('capital')
               ? node.nonNegativeFx('capital')
               : Fx.zero,
+          it: node.has('it') ? node.fraction('it') : Fx.zero,
           trade: trade,
           software: isSoftware,
         ),
@@ -1568,23 +1570,35 @@ SoftwareDef _software(JsonNode node, LabsDef? labs) {
   final fields = <SoftwareFieldDef>[];
   var fieldShares = Fx.zero;
   for (final field in node.objects('fields')) {
-    final share = field.fraction('share');
+    final sectors = field.strings('sectors', optional: true);
+    final share = sectors.isEmpty ? field.fraction('share') : Fx.zero;
     fieldShares += share;
     fields.add(
       SoftwareFieldDef(
         id: field.string('id'),
         share: share,
         price: field.nonNegativeFx('price'),
-        churn: field.nonNegativeFx('churn'),
+        churn: sectors.isEmpty || field.has('churn')
+            ? field.nonNegativeFx('churn')
+            : Fx.one,
         rise: field.nonNegativeFx('rise'),
-        draw: field.nonNegativeFx('draw'),
-        reach: field.nonNegativeFx('reach'),
+        draw: sectors.isEmpty || field.has('draw')
+            ? field.nonNegativeFx('draw')
+            : Fx.one,
+        reach: sectors.isEmpty ? field.nonNegativeFx('reach') : Fx.one,
         ageing: field.positiveInt('ageing'),
+        sectors: List.unmodifiable(sectors),
       ),
     );
     field.finish();
   }
   if (fields.isEmpty) node.fail('fields', 'must not be empty');
+  if (fields.indexed.any(
+    (entry) =>
+        !entry.$2.business && fields.take(entry.$1).any((f) => f.business),
+  )) {
+    node.fail('fields', 'those sold to businesses must come last');
+  }
   if (fieldShares != Fx.one) node.fail('fields', 'shares must sum to 1');
   final fieldIds = [for (final field in fields) field.id];
   final rivals = <SoftwareRivalDef>[];
@@ -1619,12 +1633,18 @@ SoftwareDef _software(JsonNode node, LabsDef? labs) {
     if (rests[i] != 1) {
       node.fail('rivals', 'field "${field.id}" needs one, and only one, rest');
     }
-    if (inField[i] != field.share) {
-      node.fail(
-        'rivals',
-        'shares in field "${field.id}" must sum to its share',
-      );
+    // A business field's rivals share what its buyers spend.
+    final wanted = field.business ? Fx.one : field.share;
+    if (inField[i] != wanted) {
+      node.fail('rivals', 'shares in field "${field.id}" must sum to $wanted');
     }
+  }
+  final business = switch (node.optionalObject('business')) {
+    final b? => _softwareBusiness(b),
+    null => null,
+  };
+  if (business == null && fields.any((field) => field.business)) {
+    node.fail('business', 'missing, with fields sold to businesses');
   }
   final roundShares = node.fractions('roundShares');
   if (roundShares.any((share) => share <= Fx.zero || share >= Fx.one)) {
@@ -1704,6 +1724,10 @@ SoftwareDef _software(JsonNode node, LabsDef? labs) {
     generationGap: node.nonNegativeFx('generationGap'),
     renewalStep: node.nonNegativeFx('renewalStep'),
     renewalSpread: node.fraction('renewalSpread'),
+    salesCandidates: node.has('salesCandidates')
+        ? node.nonNegativeInt('salesCandidates')
+        : 0,
+    business: business,
   );
   if (software.startupRounds > software.roundShares.length) {
     node.fail('startupRounds', 'must not be more than the rounds');
@@ -1722,6 +1746,45 @@ SoftwareDef _software(JsonNode node, LabsDef? labs) {
   }
   node.finish();
   return software;
+}
+
+/// How companies buy business software.
+SoftwareBusinessDef _softwareBusiness(JsonNode node) {
+  final business = SoftwareBusinessDef(
+    seatPrice: node.positiveMoney('seatPrice'),
+    softwareShare: node.fraction('softwareShare'),
+    tenders: node.nonNegativeInt('tenders'),
+    minLot: node.fraction('minLot'),
+    maxLot: node.fraction('maxLot'),
+    minYears: node.positiveInt('minYears'),
+    maxYears: node.positiveInt('maxYears'),
+    minFloor: node.fx('minFloor'),
+    maxFloor: node.fx('maxFloor'),
+    openDays: node.positiveInt('openDays'),
+    openLot: node.money('openLot'),
+    references: node.nonNegativeFx('references'),
+    serving: node.fraction('serving'),
+    quality: node.nonNegativeFx('quality'),
+    salesEdge: node.nonNegativeFx('salesEdge'),
+    maxSalesEdge: node.fraction('maxSalesEdge'),
+    pushBack: node.fraction('pushBack'),
+    ease: node.fraction('ease'),
+    maxDiscount: node.fraction('maxDiscount'),
+    bidSpread: node.fraction('bidSpread'),
+    renewPrice: node.nonNegativeFx('renewPrice'),
+    keptMonths: node.positiveInt('keptMonths'),
+  );
+  if (business.maxLot < business.minLot) {
+    node.fail('maxLot', 'must not be under minLot');
+  }
+  if (business.maxYears < business.minYears) {
+    node.fail('maxYears', 'must not be under minYears');
+  }
+  if (business.maxFloor < business.minFloor) {
+    node.fail('maxFloor', 'must not be under minFloor');
+  }
+  node.finish();
+  return business;
 }
 
 TaxDef _taxes(JsonNode node) {

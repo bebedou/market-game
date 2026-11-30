@@ -525,12 +525,14 @@ class PersonRow extends StatelessWidget {
     final role = switch (person.role) {
       KeyRole.engineer => tr('lab.engineer'),
       KeyRole.designer => tr('lab.designer'),
+      KeyRole.sales => tr('software.salesRole'),
     };
     final does = switch ((person.role, software)) {
       (KeyRole.engineer, false) => tr('lab.engineerDoes'),
       (KeyRole.designer, false) => tr('lab.designerDoes'),
       (KeyRole.engineer, true) => tr('software.engineerDoes'),
       (KeyRole.designer, true) => tr('software.designerDoes'),
+      (KeyRole.sales, _) => tr('software.salesDoes'),
     };
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 8),

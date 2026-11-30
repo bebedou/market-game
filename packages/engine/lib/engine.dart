@@ -80,6 +80,7 @@ export 'src/commands/command.dart'
         SetLab,
         SetMarketing,
         SetPrice,
+        BidSoftwareTender,
         SetGenerationEffort,
         SetSoftwareMarketing,
         SetSoftwarePrice,
@@ -87,6 +88,7 @@ export 'src/commands/command.dart'
         ShutDownSoftware,
         StartGeneration,
         StartSoftware,
+        WithdrawSoftwareBid,
         WakeNeighbourhood,
         TakeLoan;
 export 'src/commands/refusal.dart' show Refusal;
@@ -152,6 +154,8 @@ export 'src/observation/software_view.dart'
         RivalView,
         SoftwareMarketView,
         SoftwareOfferView,
+        SoftwareContractView,
+        SoftwareTenderView,
         SoftwareView,
         StageTest;
 export 'src/observation/factory_outlook.dart'
@@ -259,6 +263,8 @@ export 'src/state/software.dart'
         SoftwareStage,
         SoftwareStatus;
 export 'src/state/software_rules.dart' show SoftwareWorth, roundMoney;
+export 'src/state/software_tenders.dart'
+    show SoftwareBuyer, SoftwareTenderStatus;
 export 'src/state/talent.dart' show KeyRole;
 export 'src/state/taxation.dart' show CountryTax;
 export 'src/state/valuation.dart' show Valuation, companyWorth, symbolicPrice;

@@ -8,11 +8,16 @@
 //   dart run tool/software_balance.dart [--seeds 1-3] [--years 6]
 //       [--team star|strong|middle|ordinary|big] [--rivals] [--price 1.0]
 //       [--field productivity|games|media|finance] [--renew 4]
+//       [--field operations|commerce|banking|communications] [--sales 2]
+//       [--bid 0.95]
 //
 // With --price, its price is kept at that multiple of its field's usual
 // price, set on the first of each month. With --renew, a next generation
 // is started, at half the team's work, once the IP in use is that many
-// years old. Rounds sell the most the company's stage allows.
+// years old. Rounds sell the most the company's stage allows. In a field
+// sold to businesses it hires --sales sales people of level 2 or more
+// besides its team once its first version sells, and bids --bid times the field's seat price in every
+// open tender it may bid for, the biggest first, as its sales people allow.
 //
 // The team is picked by people's true levels, as a player with a perfect
 // eye would: star is one level-4 engineer and two level-2s, strong a
@@ -30,6 +35,8 @@ void main(List<String> args) {
   final years = int.parse(option('--years', '6'));
   final team = option('--team', 'star');
   final fieldKey = option('--field', 'productivity');
+  final salesWanted = int.parse(option('--sales', '2'));
+  final bid = Fx.parse(option('--bid', '0.95'));
   final renew = args.contains('--renew')
       ? int.parse(option('--renew', '4'))
       : null;
@@ -37,11 +44,26 @@ void main(List<String> args) {
       ? Fx.parse(option('--price', '1.0'))
       : null;
   final root = Platform.script.resolve('../../../content/');
-  final content = loadScenario(
-    File(
-      root.resolve('scenarios/prototype.json').toFilePath(),
-    ).readAsStringSync(),
-  );
+  String read(String path) =>
+      File(root.resolve(path).toFilePath()).readAsStringSync();
+  // Companies buy business software from the stock market's listed
+  // companies, which need the countries.
+  final businessField = [
+    'operations',
+    'commerce',
+    'banking',
+    'communications',
+  ].contains(option('--field', 'productivity'));
+  final content = businessField
+      ? loadScenario(
+          read('scenarios/prototype.json'),
+          national: loadCountryTable(
+            read('countries/euro.json'),
+            read('countries/calibration.json'),
+          ),
+          stocks: read('stocks/companies.json'),
+        )
+      : loadScenario(read('scenarios/prototype.json'));
   // Who to hire: levels wanted, engineers first.
   final wanted = switch (team) {
     'star' => [(4, KeyRole.engineer), (2, null), (2, null)],
@@ -76,12 +98,21 @@ void main(List<String> args) {
     );
     game.step();
     final software = game.world.software.single;
+    final business = content.software!.fields[fieldIndex].business;
     final left = [...wanted];
+    // Sales people once there is something to sell.
+    var salesHired = !business;
     var marketing = false;
     int? launchMonth;
     final rows = <String>[];
     for (var day = 0; day < years * 365; day++) {
       final world = game.world;
+      if (!salesHired && software.status == SoftwareStatus.selling) {
+        salesHired = true;
+        for (var i = 0; i < salesWanted; i++) {
+          left.add((2, KeyRole.sales));
+        }
+      }
       // Hire whoever fits the next opening, at their true level.
       if (left.isNotEmpty) {
         for (final person in world.keyPeople) {
@@ -91,8 +122,12 @@ void main(List<String> args) {
           }
           final slot = left.indexWhere(
             (want) =>
-                want.$1 == person.level &&
-                (want.$2 == null || want.$2 == person.role),
+                (want.$2 == KeyRole.sales
+                    ? person.level >= want.$1
+                    : want.$1 == person.level) &&
+                (want.$2 == null
+                    ? person.role != KeyRole.sales
+                    : want.$2 == person.role),
           );
           if (slot < 0) continue;
           left.removeAt(slot);
@@ -139,9 +174,34 @@ void main(List<String> args) {
           ),
         );
       }
+      if (business &&
+          view.status == SoftwareStatus.selling &&
+          game.today.isFirstOfMonth) {
+        launchMonth ??= (game.today.number - software.founded.number) ~/ 30;
+        var room = view.salesCapacity - view.bidsOpen;
+        final open = [
+          for (final tender in view.tenders)
+            if (tender.bidSoftware == null &&
+                view.lead >= tender.floor &&
+                view.references >= tender.references)
+              tender,
+        ]..sort((a, b) => b.seats.compareTo(a.seats));
+        for (final tender in open) {
+          if (room-- <= 0) break;
+          game.submit(
+            BidSoftwareTender(
+              player,
+              software: software.id,
+              tender: tender.number,
+              price: tender.reference.times(bid),
+            ),
+          );
+        }
+      }
       // From the first version, marketing at a third of revenue, at least
       // 6,000 a month.
-      if (view.status == SoftwareStatus.selling &&
+      if (!business &&
+          view.status == SoftwareStatus.selling &&
           (!marketing || game.today.isFirstOfMonth)) {
         marketing = true;
         launchMonth ??= (game.today.number - software.founded.number) ~/ 30;
@@ -155,7 +215,10 @@ void main(List<String> args) {
           ),
         );
       }
-      if (priced != null && view.running && game.today.isFirstOfMonth) {
+      if (priced != null &&
+          !business &&
+          view.running &&
+          game.today.isFirstOfMonth) {
         game.submit(
           SetSoftwarePrice(
             player,
@@ -198,6 +261,7 @@ void main(List<String> args) {
           'cash ${_k(company.cash)} '
           '${s.stage.name} gen ${s.current?.generation} '
           'ip ${_k(s.ips.fold(Money.zero, (sum, ip) => sum + ip.book))} '
+          '${business ? _business(s) : ''}'
           'offer ${s.offer == null ? '-' : _k(s.offer!.price)}',
         );
         if (!s.running) break;
@@ -228,4 +292,15 @@ String _k(Money money) {
   if (value.abs() >= 1e9) return '${(value / 1e9).toStringAsFixed(2)}bn';
   if (value.abs() >= 1e6) return '${(value / 1e6).toStringAsFixed(2)}m';
   return '${(value / 1e3).toStringAsFixed(0)}k';
+}
+
+/// A business product's contracts running and its tenders won of those it
+/// bid in, as kept.
+String _business(SoftwareView s) {
+  final running = s.contracts.where((c) => !c.ended).length;
+  final bid = s.results.where((r) => r.bidSoftware == s.id).length;
+  final won = s.results
+      .where((r) => r.status == SoftwareTenderStatus.won)
+      .length;
+  return 'contracts $running won $won/$bid ';
 }

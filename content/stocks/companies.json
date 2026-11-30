@@ -1,5 +1,5 @@
 {
- "about": "The stock market: its rules, sectors, exchanges and listed companies. Built by build_companies.py from Eurostat (nama_10_a64, output P1, 2022, billions of euros) and a fixed seed; edit by hand freely. A company with \"chain\", \"software\" or \"producer\" is the game's own and keeps its own books; the rest run by formula. \"share\" is its share of its sector's output in its country, \"cap\" its market value at the start in euros, \"margin\" its margin before tax in a normal year, \"debt\" its net debt in years of profit, \"equity\" its book value at the start in euros. A sector's \"capital\" is its fixed assets per euro of a year's sales (nama_10_nfa_st over output; banks and insurers from their peers' price to book).",
+ "about": "The stock market: its rules, sectors, exchanges and listed companies. Built by build_companies.py from Eurostat (nama_10_a64, output P1, 2022, billions of euros) and a fixed seed; edit by hand freely. A company with \"chain\", \"software\" or \"producer\" is the game's own and keeps its own books; the rest run by formula. \"share\" is its share of its sector's output in its country, \"cap\" its market value at the start in euros, \"margin\" its margin before tax in a normal year, \"debt\" its net debt in years of profit, \"equity\" its book value at the start in euros. A sector's \"capital\" is its fixed assets per euro of a year's sales (nama_10_nfa_st over output; banks and insurers from their peers' price to book); its \"it\" what it buys of IT services per euro of output (naio_10_cp1700, 2020).",
  "year": 2022,
  "rules": {
   "termPremium": "0.005",
@@ -97,7 +97,8 @@
     "it": "88.78",
     "es": "75.31"
    },
-   "capital": "0.49"
+   "capital": "0.49",
+   "it": "0.0091"
   },
   {
    "id": "utilities",
@@ -116,7 +117,8 @@
     "it": "190.50",
     "es": "142.52"
    },
-   "capital": "1.88"
+   "capital": "1.88",
+   "it": "0.0103"
   },
   {
    "id": "materials",
@@ -135,7 +137,8 @@
     "it": "195.91",
     "es": "100.31"
    },
-   "capital": "0.39"
+   "capital": "0.39",
+   "it": "0.0038"
   },
   {
    "id": "chemicals",
@@ -154,7 +157,8 @@
     "it": "130.61",
     "es": "85.83"
    },
-   "capital": "0.43"
+   "capital": "0.43",
+   "it": "0.0053"
   },
   {
    "id": "pharma",
@@ -173,7 +177,8 @@
     "it": "28.90",
     "es": "22.92"
    },
-   "capital": "0.74"
+   "capital": "0.74",
+   "it": "0.0076"
   },
   {
    "id": "food",
@@ -192,7 +197,8 @@
     "it": "182.77",
     "es": "164.57"
    },
-   "capital": "0.32"
+   "capital": "0.32",
+   "it": "0.0033"
   },
   {
    "id": "cars",
@@ -211,7 +217,8 @@
     "it": "74.26",
     "es": "71.29"
    },
-   "capital": "0.52"
+   "capital": "0.52",
+   "it": "0.0101"
   },
   {
    "id": "machinery",
@@ -230,7 +237,8 @@
     "it": "210.42",
     "es": "46.55"
    },
-   "capital": "0.32"
+   "capital": "0.32",
+   "it": "0.0068"
   },
   {
    "id": "aerospace",
@@ -249,7 +257,8 @@
     "it": "36.69",
     "es": "18.72"
    },
-   "capital": "0.52"
+   "capital": "0.52",
+   "it": "0.0131"
   },
   {
    "id": "construction",
@@ -268,7 +277,8 @@
     "it": "298.40",
     "es": "187.99"
    },
-   "capital": "0.20"
+   "capital": "0.20",
+   "it": "0.0024"
   },
   {
    "id": "transport",
@@ -287,7 +297,8 @@
     "it": "226.52",
     "es": "152.19"
    },
-   "capital": "1.60"
+   "capital": "1.60",
+   "it": "0.0079"
   },
   {
    "id": "telecoms",
@@ -306,7 +317,8 @@
     "it": "37.99",
     "es": "34.68"
    },
-   "capital": "1.88"
+   "capital": "1.88",
+   "it": "0.0227"
   },
   {
    "id": "media",
@@ -325,7 +337,8 @@
     "it": "45.29",
     "es": "38.25"
    },
-   "capital": "0.48"
+   "capital": "0.48",
+   "it": "0.0352"
   },
   {
    "id": "banks",
@@ -344,7 +357,8 @@
     "it": "83.64",
     "es": "53.27"
    },
-   "capital": "2.40"
+   "capital": "2.40",
+   "it": "0.0330"
   },
   {
    "id": "insurance",
@@ -363,7 +377,8 @@
     "it": "38.93",
     "es": "23.59"
    },
-   "capital": "0.79"
+   "capital": "0.79",
+   "it": "0.0155"
   },
   {
    "id": "property",
@@ -382,7 +397,8 @@
     "it": "96.72",
     "es": "69.17"
    },
-   "capital": "2.70"
+   "capital": "2.70",
+   "it": "0.0036"
   },
   {
    "id": "leisure",
@@ -401,7 +417,8 @@
     "it": "73.55",
     "es": "73.46"
    },
-   "capital": "0.61"
+   "capital": "0.61",
+   "it": "0.0064"
   },
   {
    "id": "chips",
@@ -420,7 +437,8 @@
     "it": "14.70",
     "es": "3.01"
    },
-   "capital": "0.89"
+   "capital": "0.89",
+   "it": "0.0117"
   },
   {
    "id": "grocers",
@@ -429,7 +447,8 @@
    "growth": "0.005",
    "risk": "0.7",
    "payout": "0.50",
-   "floor": "0.10"
+   "floor": "0.10",
+   "it": "0.0141"
   },
   {
    "id": "restaurants",
@@ -438,7 +457,8 @@
    "growth": "0.010",
    "risk": "1.0",
    "payout": "0.45",
-   "floor": "0.30"
+   "floor": "0.30",
+   "it": "0.0030"
   },
   {
    "id": "electronics",
@@ -447,7 +467,8 @@
    "growth": "0.010",
    "risk": "1.1",
    "payout": "0.40",
-   "floor": "0.15"
+   "floor": "0.15",
+   "it": "0.0141"
   },
   {
    "id": "clothing",
@@ -456,7 +477,8 @@
    "growth": "0.005",
    "risk": "1.1",
    "payout": "0.45",
-   "floor": "0.25"
+   "floor": "0.25",
+   "it": "0.0141"
   },
   {
    "id": "software",

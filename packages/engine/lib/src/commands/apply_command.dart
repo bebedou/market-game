@@ -21,6 +21,7 @@ import '../state/labs.dart';
 import '../state/talent.dart';
 import '../state/software.dart';
 import '../state/software_rules.dart';
+import '../state/software_tenders.dart';
 import '../systems/software.dart' show closeSoftware;
 import '../state/national_value.dart';
 import '../state/orders.dart';
@@ -131,6 +132,8 @@ Refusal? applyCommand(
     DeclineSoftwareOffer() => _declineSoftwareOffer(world, content, command),
     ShutDownSoftware() => _shutDownSoftware(world, content, ledger, command),
     StartGeneration() => _startGeneration(world, content, command),
+    BidSoftwareTender() => _bidSoftwareTender(world, content, command),
+    WithdrawSoftwareBid() => _withdrawSoftwareBid(world, command),
     SetGenerationEffort() => _setGenerationEffort(world, content, command),
   };
 }
@@ -2409,6 +2412,9 @@ Refusal? _setSoftwarePrice(
     command.software,
   );
   if (software == null) return error;
+  if (sellsToBusinesses(content.software!, software)) {
+    return const Refusal('businessByTender');
+  }
   final most = softwareReferencePrice(
     world,
     content.software!,
@@ -2432,6 +2438,9 @@ Refusal? _setSoftwareMarketing(
     command.software,
   );
   if (software == null) return error;
+  if (sellsToBusinesses(content.software!, software)) {
+    return const Refusal('businessByTender');
+  }
   if (command.budget.isNegative || command.budget > maxSoftwareMarketing) {
     return const Refusal(
       'softwareMarketingRange',
@@ -2844,5 +2853,58 @@ Refusal? _setGenerationEffort(
     return const Refusal('effortRange');
   }
   software.effort = command.effort;
+  return null;
+}
+
+SoftwareTender? _tender(WorldState world, int number) {
+  for (final tender
+      in world.softwareMarket?.tenders ?? const <SoftwareTender>[]) {
+    if (tender.number == number) return tender;
+  }
+  return null;
+}
+
+Refusal? _bidSoftwareTender(
+  WorldState world,
+  ContentDb content,
+  BidSoftwareTender command,
+) {
+  final (software, error) = _ownedSoftware(
+    world,
+    command.actor,
+    command.software,
+  );
+  if (software == null) return error;
+  final tender = _tender(world, command.tender);
+  if (tender == null) return const Refusal('unknownTender');
+  final problem = softwareBidProblem(
+    world,
+    content.software!,
+    software,
+    tender,
+    command.price,
+  );
+  if (problem != null) return Refusal(problem);
+  tender
+    ..bidSoftware = software.id
+    ..bidPrice = command.price;
+  return null;
+}
+
+Refusal? _withdrawSoftwareBid(WorldState world, WithdrawSoftwareBid command) {
+  final (software, error) = _ownedSoftware(
+    world,
+    command.actor,
+    command.software,
+  );
+  if (software == null) return error;
+  final tender = _tender(world, command.tender);
+  if (tender == null) return const Refusal('unknownTender');
+  if (!tender.isOpen || tender.bidSoftware != software.id) {
+    return const Refusal('noBidThere');
+  }
+  tender
+    ..bidSoftware = null
+    ..bidPrice = null;
   return null;
 }

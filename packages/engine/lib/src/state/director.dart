@@ -489,6 +489,13 @@ sealed class Memo {
         price: Money(reader.readInt()),
         against: Fx.raw(reader.readInt()),
       ),
+      SoftwareBidPlaced.tag => SoftwareBidPlaced(
+        day,
+        software: SoftwareId(reader.readInt()),
+        buyer: reader.readString(),
+        seats: reader.readInt(),
+        price: Money(reader.readInt()),
+      ),
       SoftwareGenerationStarted.tag => SoftwareGenerationStarted(
         day,
         software: SoftwareId(reader.readInt()),
@@ -1025,5 +1032,35 @@ final class SoftwareGenerationStarted extends Memo {
       ..writeInt(generation)
       ..writeInt(effort.raw)
       ..writeInt(years);
+  }
+}
+
+/// Bid [price] a seat a month for [software] in [buyer]'s tender for
+/// [seats] seats.
+final class SoftwareBidPlaced extends Memo {
+  const SoftwareBidPlaced(
+    super.day, {
+    required this.software,
+    required this.buyer,
+    required this.seats,
+    required this.price,
+  });
+
+  static const int tag = 19;
+
+  final SoftwareId software;
+  final String buyer;
+  final int seats;
+  final Money price;
+
+  @override
+  void write(StateWriter writer) {
+    writer
+      ..writeInt(tag)
+      ..writeInt(day.number)
+      ..writeInt(software.index)
+      ..writeString(buyer)
+      ..writeInt(seats)
+      ..writeInt(price.cents);
   }
 }

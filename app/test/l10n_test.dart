@@ -131,6 +131,18 @@ Iterable<File> _dartFiles(String folder) => Directory(folder)
   return (keys: keys, given: given);
 }
 
+/// The software market's fields, sold to consumers and to businesses.
+const _fields = [
+  'productivity',
+  'games',
+  'media',
+  'finance',
+  'operations',
+  'commerce',
+  'banking',
+  'communications',
+];
+
 void main() {
   final english = _leaves(_read('locales/en.json'));
 
@@ -148,8 +160,8 @@ void main() {
       for (final stage in SoftwareStage.values) stage.name,
     ],
     'software.risk': [for (final stage in SoftwareStage.values) stage.name],
-    'software.fields': ['productivity', 'games', 'media', 'finance'],
-    'software.fieldHints': ['productivity', 'games', 'media', 'finance'],
+    'software.fields': _fields,
+    'software.fieldHints': _fields,
     'software.series': ['s0', 's1', 's2', 's3', 's4', 'later'],
   };
 

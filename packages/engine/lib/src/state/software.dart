@@ -5,6 +5,7 @@ import '../core/ids.dart';
 import '../core/money.dart';
 import '../core/safe_int.dart';
 import '../persistence/state_io.dart';
+import 'software_tenders.dart';
 
 /// The save version from which worlds keep a software market.
 const softwareVersion = 35;
@@ -455,6 +456,7 @@ final class SoftwareRival {
     Day? ipSince,
     this.renewsOn,
     this.generation = 1,
+    this.discount = Fx.zero,
   }) : customersBefore = customers,
        ipSince = ipSince ?? founded;
 
@@ -479,7 +481,8 @@ final class SoftwareRival {
       field = 0,
       startup = false,
       ipSince = Day(0),
-      generation = 1 {
+      generation = 1,
+      discount = Fx.zero {
     ipSince = founded;
     if (reader.version < techStagesVersion) return;
     field = reader.readInt();
@@ -490,6 +493,8 @@ final class SoftwareRival {
       null => null,
     };
     generation = reader.readInt();
+    if (reader.version < softwareTendersVersion) return;
+    discount = Fx.raw(reader.readInt());
   }
 
   final SoftwareRivalId id;
@@ -535,6 +540,10 @@ final class SoftwareRival {
   Day? renewsOn;
   int generation;
 
+  /// In a business field, how far under its usual price it bids: deeper
+  /// after losing a tender to the player, easing after winning one.
+  Fx discount;
+
   bool get selling => status == RivalStatus.selling;
 
   void write(StateWriter writer) {
@@ -557,7 +566,8 @@ final class SoftwareRival {
       ..writeBool(startup)
       ..writeInt(ipSince.number)
       ..writeNullableInt(renewsOn?.number)
-      ..writeInt(generation);
+      ..writeInt(generation)
+      ..writeInt(discount.raw);
   }
 }
 
@@ -569,7 +579,11 @@ final class SoftwareField {
   SoftwareField.read(StateReader reader)
     : standard = Fx.raw(reader.readInt()),
       customers = reader.readInt(),
-      customersBefore = reader.readInt();
+      customersBefore = reader.readInt() {
+    if (reader.version >= softwareTendersVersion) {
+      budget = Money(reader.readInt());
+    }
+  }
 
   /// Where its standard stands: what its products' leads are measured
   /// against.
@@ -581,11 +595,16 @@ final class SoftwareField {
   /// [customers] before the month's turn, to tell a rival's share then.
   int customersBefore;
 
+  /// For a field of business software, what its buyers spend on it a year,
+  /// as of the first of the month.
+  Money budget = Money.zero;
+
   void write(StateWriter writer) {
     writer
       ..writeInt(standard.raw)
       ..writeInt(customers)
-      ..writeInt(customersBefore);
+      ..writeInt(customersBefore)
+      ..writeInt(budget.cents);
   }
 }
 
@@ -593,9 +612,15 @@ final class SoftwareField {
 /// customers, and the rivals run by formula. The players' products are in
 /// `WorldState.software`.
 final class SoftwareMarket {
-  SoftwareMarket({required this.fields, required this.rivals});
+  SoftwareMarket({required this.fields, required this.rivals})
+    : tenders = [],
+      contracts = [];
 
-  SoftwareMarket.read(StateReader reader) : fields = [], rivals = [] {
+  SoftwareMarket.read(StateReader reader)
+    : fields = [],
+      rivals = [],
+      tenders = [],
+      contracts = [] {
     if (reader.version >= techStagesVersion) {
       for (var i = 0, n = reader.readInt(); i < n; i++) {
         fields.add(SoftwareField.read(reader));
@@ -611,6 +636,16 @@ final class SoftwareMarket {
     for (var i = 0, n = reader.readInt(); i < n; i++) {
       rivals.add(SoftwareRival.read(SoftwareRivalId(i), reader));
     }
+    if (reader.version < softwareTendersVersion) return;
+    tenders.addAll([
+      for (var i = 0, n = reader.readInt(); i < n; i++)
+        SoftwareTender.read(reader),
+    ]);
+    contracts.addAll([
+      for (var i = 0, n = reader.readInt(); i < n; i++)
+        SoftwareContract.read(reader),
+    ]);
+    tendered = reader.readInt();
   }
 
   /// Its fields, by their place in `SoftwareDef.fields`.
@@ -618,6 +653,15 @@ final class SoftwareMarket {
 
   /// Every rival there ever was, by [SoftwareRivalId]; those folded stay.
   final List<SoftwareRival> rivals;
+
+  /// Companies' tenders for business software, open and closed within the
+  /// months kept, and their contracts with the players' software, running
+  /// and ended within them.
+  final List<SoftwareTender> tenders;
+  final List<SoftwareContract> contracts;
+
+  /// How many tenders were ever opened: the next one's number.
+  int tendered = 0;
 
   /// Everyone who pays for software, in every field.
   int get customers => fields.fold(0, (sum, field) => sum + field.customers);
@@ -635,6 +679,15 @@ final class SoftwareMarket {
     for (final rival in rivals) {
       rival.write(writer);
     }
+    writer.writeInt(tenders.length);
+    for (final tender in tenders) {
+      tender.write(writer);
+    }
+    writer.writeInt(contracts.length);
+    for (final contract in contracts) {
+      contract.write(writer);
+    }
+    writer.writeInt(tendered);
   }
 }
 
@@ -653,40 +706,9 @@ SoftwareMarket initialSoftwareMarket(SoftwareDef def, Day day) {
   final placed = List.filled(fields.length, 0);
   final rivals = <SoftwareRival>[];
   for (final (i, rival) in def.rivals.indexed) {
-    final field = rival.field;
-    final customers = rival.rest
-        ? 0
-        : mulDivRound(def.customers, rival.share.raw, Fx.scale);
-    placed[field] += customers;
-    // What holds its lead over a generation's life, on average: harder
-    // than a new IP, easier than an old one. Everyone else never ages.
-    final pace =
-        steadyPace(def, field, rival.lead) *
-        (rival.rest ? Fx.one : midLife(def, field));
-    final since = Day(day.number - rival.age * 365);
-    rivals.add(
-      SoftwareRival(
-        id: SoftwareRivalId(i),
-        name: rival.name,
-        founded: day,
-        status: RivalStatus.selling,
-        level: def.standard + rival.lead,
-        customers: customers,
-        price: rival.price,
-        marketingShare: rival.marketing,
-        marketingBudget: Money.zero,
-        pace: pace,
-        basePace: pace,
-        appeal: Fx.zero,
-        field: field,
-        rest: rival.rest,
-        launchedOn: day,
-        ipSince: since,
-        renewsOn: rival.rest
-            ? null
-            : renewalDay(def, field, since, Fx.raw(i * 3700 % Fx.scale)),
-      ),
-    );
+    final made = rivalFromDef(def, i, SoftwareRivalId(i), day, def.standard);
+    placed[rival.field] += made.customers;
+    rivals.add(made);
   }
   // Everyone else in a field holds what the named rivals there don't.
   for (final rival in rivals) {
@@ -696,6 +718,52 @@ SoftwareMarket initialSoftwareMarket(SoftwareDef def, Day day) {
       ..customersBefore = rival.customers;
   }
   return SoftwareMarket(fields: fields, rivals: rivals);
+}
+
+/// Rival [index] of [def]'s as it is at the start, given [id], on [day],
+/// its field's standard [standard]: at its share of the world's customers
+/// (none in a business field, or for everyone else, which takes what the
+/// others leave), its lead, a pace that holds it over a generation's life
+/// on average, its IP as old as [def] says.
+SoftwareRival rivalFromDef(
+  SoftwareDef def,
+  int index,
+  SoftwareRivalId id,
+  Day day,
+  Fx standard,
+) {
+  final rival = def.rivals[index];
+  final field = rival.field;
+  final customers = rival.rest || def.fields[field].business
+      ? 0
+      : mulDivRound(def.customers, rival.share.raw, Fx.scale);
+  // What holds its lead over a generation's life, on average: harder
+  // than a new IP, easier than an old one. Everyone else never ages.
+  final pace =
+      steadyPace(def, field, rival.lead) *
+      (rival.rest ? Fx.one : midLife(def, field));
+  final since = Day(day.number - rival.age * 365);
+  return SoftwareRival(
+    id: id,
+    name: rival.name,
+    founded: day,
+    status: RivalStatus.selling,
+    level: standard + rival.lead,
+    customers: customers,
+    price: rival.price,
+    marketingShare: rival.marketing,
+    marketingBudget: Money.zero,
+    pace: pace,
+    basePace: pace,
+    appeal: Fx.zero,
+    field: field,
+    rest: rival.rest,
+    launchedOn: day,
+    ipSince: since,
+    renewsOn: rival.rest
+        ? null
+        : renewalDay(def, field, since, Fx.raw(index * 3700 % Fx.scale)),
+  );
 }
 
 /// The day a rival whose IP was started [since] launches its next
