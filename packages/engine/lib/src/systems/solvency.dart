@@ -2,6 +2,7 @@ import '../accounting/ledger.dart';
 import '../commands/apply_command.dart' show holderOf;
 import '../commands/transfers.dart';
 import '../core/money.dart';
+import '../core/fx.dart';
 import '../core/safe_int.dart';
 import '../state/districts.dart'
     show monthsSinceStart, sitesOf, valueSleepingShop;
@@ -10,10 +11,12 @@ import '../state/factory.dart';
 import '../state/fixed_assets.dart';
 import '../state/orders.dart';
 import '../state/world_state.dart';
+import '../state/startup_rules.dart' show ventureStakeWorth;
 import 'closure.dart';
 import 'events.dart';
 import 'settlement.dart';
 import 'tick_system.dart';
+import 'startups.dart';
 import '../state/software_rules.dart' show payInvestors;
 
 /// The solvency phase: a company with a bill overdue for more than the grace
@@ -118,6 +121,7 @@ void liquidate(WorldState world, TickContext context, Company company) {
     national.closeCompany(company.id.index);
   }
   _sellSleepingShops(world, context, company);
+  _sellStakes(world, context, company);
   _collectReceivables(world, ledger, company);
   final guarantors = <int, Person>{};
   for (final loan in world.loans) {
@@ -331,5 +335,29 @@ void _collectReceivables(WorldState world, Ledger ledger, Company company) {
     debtor.payables
       ..clear()
       ..addAll(kept);
+  }
+}
+
+/// [company]'s stakes in start-ups sold to their other investors, under
+/// what their latest rounds priced them at, and its money in rounds still
+/// open given back; a start-up's round taking it in after all.
+void _sellStakes(WorldState world, TickContext context, Company company) {
+  final def = context.content.software;
+  final market = world.softwareMarket;
+  if (def == null || market == null) return;
+  final discount = def.ventures?.sellDiscount ?? Fx.zero;
+  for (final rival in market.rivals) {
+    final venture = rival.venture;
+    if (venture == null || venture.end != null) continue;
+    final stake = venture.stakeOf(company.id.index);
+    if (stake == null) continue;
+    final worth = ventureStakeWorth(world, context.content, def, rival, stake);
+    Startups.settleStake(
+      world,
+      context.content,
+      context.ledger,
+      stake,
+      worth.times(Fx.one - discount),
+    );
   }
 }

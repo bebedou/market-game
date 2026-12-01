@@ -3,6 +3,7 @@ import '../core/fx.dart';
 import '../core/ids.dart';
 import '../core/money.dart';
 import '../persistence/state_io.dart';
+import 'startups.dart' show startupsVersion;
 
 /// The save version from which companies buy business software: fields
 /// sold to businesses, their tenders and contracts, rivals' discounts and
@@ -167,6 +168,7 @@ final class SoftwareContract {
     required this.priceIndex,
     this.ended = false,
     this.renewals = 0,
+    this.rival,
   }) : current = seats;
 
   SoftwareContract.read(StateReader reader)
@@ -188,11 +190,21 @@ final class SoftwareContract {
       ends = Day(reader.readInt()),
       priceIndex = Fx.raw(reader.readInt()),
       ended = reader.readBool(),
-      renewals = reader.readInt();
+      renewals = reader.readInt(),
+      rival = reader.version >= startupsVersion
+          ? switch (reader.readNullableInt()) {
+              final index? => SoftwareRivalId(index),
+              null => null,
+            }
+          : null;
 
   /// The number of the tender it came from.
   final int number;
-  final SoftwareId software;
+
+  /// The player's software it is with, unless a start-up's, [rival]; a
+  /// start-up's become its software's when the player buys it.
+  SoftwareId software;
+  SoftwareRivalId? rival;
   final int field;
   final SoftwareBuyer buyer;
 
@@ -245,6 +257,7 @@ final class SoftwareContract {
       ..writeInt(ends.number)
       ..writeInt(priceIndex.raw)
       ..writeBool(ended)
-      ..writeInt(renewals);
+      ..writeInt(renewals)
+      ..writeNullableInt(rival?.index);
   }
 }

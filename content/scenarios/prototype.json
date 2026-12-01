@@ -315,7 +315,7 @@
     {"id": "shoes", "name": "Shoes", "fashion": {"freshDays": 75, "fade": "0.06", "premiumFade": "0.03", "floor": "0.45", "clearance": "0.25"}}
   ],
   "formats": [
-    { "id": "grocery", "overheads": "6.00", "name": "Convenience store", "categories": ["milk", "bread", "snacks", "drinks", "produce", "household"], "large": { "id": "supermarket", "name": "Supermarket", "area": 220, "fitOut": "1.8", "visitsPerStaff": 45, "shelfSlots": 6, "storageUnits": 2500 }, "national": { "fitOut": "30000.00", "sales": { "fr": "384000.00", "de": "440000.00", "it": "431000.00", "es": "430000.00" }, "staff": { "fr": "0.092", "de": "0.100", "it": "0.114", "es": "0.146" }, "premises": { "fr": "0.074", "de": "0.061", "it": "0.054", "es": "0.052" } } },
+    { "id": "grocery", "overheads": "6.00", "name": "Convenience store", "categories": ["milk", "bread", "snacks", "drinks", "produce", "household"], "large": { "id": "supermarket", "name": "Supermarket", "area": 220, "fitOut": "1.8", "visitsPerStaff": 45, "shelfSlots": 6, "storageUnits": 2500 }, "national": { "fitOut": "75000.00", "sales": { "fr": "384000.00", "de": "440000.00", "it": "431000.00", "es": "430000.00" }, "staff": { "fr": "0.092", "de": "0.100", "it": "0.114", "es": "0.146" }, "premises": { "fr": "0.074", "de": "0.061", "it": "0.054", "es": "0.052" } } },
     { "id": "fastfood", "overheads": "12.00", "name": "Fast food", "categories": ["fastfood"], "fitOut": "1.6", "visitsPerStaff": 32, "wageFactor": "5", "national": { "fitOut": "48000.00", "sales": { "fr": "270000.00", "de": "333000.00", "it": "290000.00", "es": "433000.00" }, "staff": { "fr": "0.384", "de": "0.422", "it": "0.413", "es": "0.467" }, "premises": { "fr": "0.089", "de": "0.063", "it": "0.091", "es": "0.056" } } },
     { "id": "steakhouse", "overheads": "7.00", "name": "Steakhouse", "categories": ["steak"], "fitOut": "2.0", "visitsPerStaff": 15, "wageFactor": "5", "national": { "fitOut": "60000.00", "sales": { "fr": "206000.00", "de": "201000.00", "it": "260000.00", "es": "400000.00" }, "staff": { "fr": "0.316", "de": "0.345", "it": "0.344", "es": "0.392" }, "premises": { "fr": "0.117", "de": "0.108", "it": "0.075", "es": "0.047" } } },
     { "id": "finedining", "overheads": "10.00", "name": "Fine dining", "categories": ["finedining"], "fitOut": "2.8", "visitsPerStaff": 6, "wageFactor": "5", "national": { "fitOut": "84000.00", "sales": { "fr": "246000.00", "de": "240000.00", "it": "264000.00", "es": "411000.00" }, "staff": { "fr": "0.284", "de": "0.288", "it": "0.326", "es": "0.385" }, "premises": { "fr": "0.140", "de": "0.137", "it": "0.093", "es": "0.063" } } },
@@ -516,13 +516,13 @@
     ]
   },
   "directors": {
-    "judgmentError": "0.30",
+    "judgmentError": "0.30", "bonus": "0.02", "ownShare": "0.40",
     "criticalShare": "0.05",
     "coaching": "0.50",
     "grades": [
-      { "id": "promoted", "name": "Promoted manager", "skill": "0.40", "salary": "8.00", "growth": "0.015", "openings": 2 },
-      { "id": "seasoned", "name": "Seasoned CEO", "skill": "0.70", "salary": "14.00", "growth": "0.035", "openings": 5 },
-      { "id": "star", "name": "Star CEO", "skill": "0.95", "salary": "22.00", "growth": "0.06", "openings": 10 }
+      { "id": "promoted", "name": "Promoted manager", "skill": "0.40", "salary": "8.00", "growth": "0.010", "openings": 2 },
+      { "id": "seasoned", "name": "Seasoned CEO", "skill": "0.70", "salary": "14.00", "growth": "0.025", "openings": 5 },
+      { "id": "star", "name": "Star CEO", "skill": "0.95", "salary": "22.00", "growth": "0.04", "openings": 10 }
     ],
     "characters": [
       { "id": "steady", "name": "Steady" },
@@ -705,7 +705,7 @@
     "baseMultiple": "3", "growthMultiple": "10", "minMultiple": "1.5", "maxMultiple": "25",
     "valuationCycle": "3", "teamMonths": 24, "teamPaceCap": "3", "roundShares": ["0.20", "0.30", "0.20", "0.20", "0.20"], "startupRounds": 2, "roundMonths": 4,
     "offerChance": "0.08", "offerRevenue": "50000.00", "minPremium": "1.2", "maxPremium": "1.6", "offerDays": 30,
-    "foundingChance": "0.12", "startupTeam": 4, "startupMarketing": "8000.00", "startupPrice": "0.9",
+    "foundingChance": "0.85", "startupTeam": 5, "startupMarketing": "8000.00", "startupPrice": "0.9",
     "foldMonths": 30, "foldCustomers": 3000,
     "startupNames": ["Lumenfold", "Pocketgrain", "Driftwire", "Kestrel Nine", "Tallowbird", "Oarlock", "Figwort",
       "Copperline", "Sundial Code", "Hollowpine", "Brambleware", "Ninefold", "Saltmarsh", "Kitebound",
@@ -750,6 +750,18 @@
       "quality": "4", "salesEdge": "0.04", "maxSalesEdge": "0.20",
       "pushBack": "0.01", "ease": "0.005", "maxDiscount": "0.30", "bidSpread": "0.05",
       "renewPrice": "1.20", "keptMonths": 24
+    },
+    "ventures": {
+      "teamMin": 2, "foundersMonths": 9, "roundBelowMonths": 6, "roundDays": 30,
+      "hireMonths": 18, "marketingShare": "0.03", "exitChance": "0.15",
+      "buyPremium": "1.30", "sellDiscount": "0.20",
+      "exitRevenue": "25000000.00", "exitMultiple": "4", "earlyPremium": "15",
+      "valuationFloor": "50000000.00", "roundRunway": 18
+    },
+    "licensing": {
+      "gap": "0.03", "years": 3, "perPoint": "0.006", "maxRoyalty": "0.15",
+      "minGain": "0.03", "chance": "0.10", "offerDays": 30,
+      "inGap": "0.05", "inYears": 5
     },
     "scaleUpRevenue": "1000000.00", "companyGrowth": "0.30", "companyMonths": 12,
     "profitMultiple": "10", "profitGrowthMultiple": "40", "minProfitMultiple": "6", "maxProfitMultiple": "30", "phaseMonths": 12,

@@ -316,6 +316,19 @@ String memoSentence(Memo memo, ContentDb content, Observation view) {
         'against': percent(against, decimals: 0),
       },
     ),
+    SoftwareLicenceAnswered(
+      :final software,
+      :final rival,
+      :final generation,
+      :final answer,
+      :final royalty,
+    ) =>
+      tr('letters.softwareLicence.${LicenceAnswer.values[answer].name}', {
+        'software': softwareName(view, software),
+        'rival': rival,
+        'generation': generation,
+        'royalty': percent(royalty),
+      }),
     SoftwareGenerationStarted(
       :final software,
       :final generation,

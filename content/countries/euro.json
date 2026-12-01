@@ -1670,7 +1670,13 @@
   "rents": "1.50",
   "home": "3.00",
   "saturation": "0.10",
-  "ceiling": "0.10"
+  "ceiling": "0.10",
+  "headOffice": "0.025",
+  "headOfficeBase": 20,
+  "prospectSpread": "0.25",
+  "prospectShock": "0.08",
+  "prospectFade": "0.85",
+  "capacity": "3"
  },
  "brands": {
   "pull": "0.30",

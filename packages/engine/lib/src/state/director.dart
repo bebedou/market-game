@@ -503,6 +503,14 @@ sealed class Memo {
         effort: Fx.raw(reader.readInt()),
         years: reader.readInt(),
       ),
+      SoftwareLicenceAnswered.tag => SoftwareLicenceAnswered(
+        day,
+        software: SoftwareId(reader.readInt()),
+        rival: reader.readString(),
+        generation: reader.readInt(),
+        answer: reader.readInt(),
+        royalty: Fx.raw(reader.readInt()),
+      ),
       _ => throw FormatException('Unknown memo tag $tag'),
     };
   }
@@ -1062,5 +1070,38 @@ final class SoftwareBidPlaced extends Memo {
       ..writeString(buyer)
       ..writeInt(seats)
       ..writeInt(price.cents);
+  }
+}
+
+/// Answered [rival]'s request to license [software]'s IP of [generation]:
+/// [answer] is a `LicenceAnswer`'s index, at [royalty] of its revenue.
+final class SoftwareLicenceAnswered extends Memo {
+  const SoftwareLicenceAnswered(
+    super.day, {
+    required this.software,
+    required this.rival,
+    required this.generation,
+    required this.answer,
+    required this.royalty,
+  });
+
+  static const int tag = 20;
+
+  final SoftwareId software;
+  final String rival;
+  final int generation;
+  final int answer;
+  final Fx royalty;
+
+  @override
+  void write(StateWriter writer) {
+    writer
+      ..writeInt(tag)
+      ..writeInt(day.number)
+      ..writeInt(software.index)
+      ..writeString(rival)
+      ..writeInt(generation)
+      ..writeInt(answer)
+      ..writeInt(royalty.raw);
   }
 }

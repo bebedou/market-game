@@ -90,7 +90,11 @@ the IP register and `RaceChart`, then for business software the sales
 desk ([sales_desk_software.dart](../app/lib/src/screens/sales_desk_software.dart),
 `SoftwareSalesDesk` in layout A and `SoftwareBidPage`), and
 `SoftwareProductPage`, `SoftwarePeoplePage`, `SoftwareCustomersPage`,
-`SoftwareMarketPage`, `SoftwareFundingPage`),
+`SoftwareMarketPage`, `SoftwareFundingPage`; a licences section with
+royalties, licences running, rivals' requests and licensing a rival's IP
+in), [startups.dart](../app/lib/src/screens/startups.dart) (the start-ups
+raising on the Market tab, `StartupsPage`, the term sheet `StartupPage` in
+the owner's layout A, `InvestPage`, `BuyStartupPage`),
 [guide.dart](../app/lib/src/screens/guide.dart) (`HowToPlayScreen`).
 
 Layout pattern: each tab has a summary on top and index lines (`IndexRow`)

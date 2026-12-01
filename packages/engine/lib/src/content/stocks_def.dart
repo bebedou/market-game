@@ -235,6 +235,9 @@ final class StockRulesDef {
     required this.managementMargin,
     required this.managementGrowth,
     required this.managementPull,
+    this.trendSpread = Fx.zero,
+    this.trendChange = Fx.zero,
+    this.foresight = Fx.zero,
     required this.marginSpread,
     required this.unprovenMonths,
     required this.chainReserveMonths,
@@ -317,6 +320,16 @@ final class StockRulesDef {
   final Fx managementMargin;
   final Fx managementGrowth;
   final Fx managementPull;
+
+  /// How far a company by formula's own trend may run from its sector's, a
+  /// year, either way, times its sector's risk: riskier trades hold more
+  /// that decline, and more that soar; the chance a year that its
+  /// prospects change and it
+  /// draws a new one; and how much of it investors price in. What they
+  /// don't, its results show over the years.
+  final Fx trendSpread;
+  final Fx trendChange;
+  final Fx foresight;
 
   /// How far a company by formula's margin wanders a month, as a share of
   /// it: its own luck, good and bad, which its management pulls back.

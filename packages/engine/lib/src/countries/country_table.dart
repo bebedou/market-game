@@ -156,6 +156,12 @@ final class RegionalTuning {
     required this.home,
     required this.saturation,
     required this.ceiling,
+    this.headOffice = Fx.zero,
+    this.headOfficeBase = 1,
+    this.prospectSpread = Fx.zero,
+    this.prospectShock = Fx.zero,
+    this.prospectFade = Fx.zero,
+    this.capacity = Fx.zero,
   });
 
   /// How far a region's wages and rents move, against the country's, when its
@@ -174,6 +180,27 @@ final class RegionalTuning {
   /// the competition authority lets them open no more there, and buy no
   /// chain that would take them past it across the country.
   final Fx ceiling;
+
+  /// What running a chain costs beyond its shops, as a share of its sales
+  /// for each doubling of its shops of a trade in a country past
+  /// [headOfficeBase]: a bigger chain's head office, logistics and
+  /// layers of management cost more a shop.
+  final Fx headOffice;
+  final int headOfficeBase;
+
+  /// How a trade's prospects in a country differ from game to game: they
+  /// start up to [prospectSpread] either side of normal, each year take a
+  /// shock of up to [prospectShock] either way, and keep [prospectFade] of
+  /// how far off they were.
+  final Fx prospectSpread;
+  final Fx prospectShock;
+  final Fx prospectFade;
+
+  /// The most a shop of a trade sells, as a multiple of what a settled one
+  /// normally does at today's prices: a region whose other shops have
+  /// closed doesn't pour all its spending into the few still there, the
+  /// rest going unspent. Zero for no limit.
+  final Fx capacity;
 
   static const none = RegionalTuning(
     wages: Fx.zero,
@@ -502,6 +529,22 @@ CountryTable loadCountryTable(String tableJson, String calibrationJson) {
           home: node.fx('home'),
           saturation: node.fx('saturation'),
           ceiling: node.fraction('ceiling'),
+          headOffice: node.has('headOffice')
+              ? node.fraction('headOffice')
+              : Fx.zero,
+          headOfficeBase: node.has('headOfficeBase')
+              ? node.positiveInt('headOfficeBase')
+              : 1,
+          prospectSpread: node.has('prospectSpread')
+              ? node.fraction('prospectSpread')
+              : Fx.zero,
+          prospectShock: node.has('prospectShock')
+              ? node.fraction('prospectShock')
+              : Fx.zero,
+          prospectFade: node.has('prospectFade')
+              ? node.fraction('prospectFade')
+              : Fx.zero,
+          capacity: node.has('capacity') ? node.fx('capacity') : Fx.zero,
         );
         node.finish();
         return tuning;

@@ -33,7 +33,7 @@ final _frIndex = _table.countries.indexWhere((c) => c.key == 'fr');
 final _grocery = _table.trades.indexWhere((t) => t.key == 'grocery');
 final _grocer = _content.strategies.firstWhere((s) => s.key == 'balanced');
 
-Simulation _game({ContentDb? content, String capital = '500000.00'}) {
+Simulation _game({ContentDb? content, String capital = '2000000.00'}) {
   final game = Simulation.newGame(
     content ?? _content,
     seed: 1,

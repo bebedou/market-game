@@ -518,7 +518,12 @@ void main() {
       raiderOwner(0),
       market.stocks[i].price.times(Fx.parse('1.4')),
     );
-    _untilClosed(game, bid.number);
+    // A raider rich enough to pay when it closes, whatever it buys
+    // meanwhile.
+    while (bid.status == BidStatus.open) {
+      market.raiders[0].cash = Money.parse('10000000000.00');
+      game.step();
+    }
     expect(bid.status, BidStatus.won);
     expect(company.owner == player, isFalse);
     expect(market.stocks[i].running, isFalse);

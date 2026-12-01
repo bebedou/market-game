@@ -11,7 +11,18 @@ import 'package:engine/src/state/invariants.dart';
 import 'package:engine/src/systems/national.dart' show ownerShops;
 import 'package:test/test.dart';
 
-final _euro = File('../../content/countries/euro.json').readAsStringSync();
+// Without head office costs or prospects: the limits alone.
+final _euro = File('../../content/countries/euro.json')
+    .readAsStringSync()
+    .replaceFirst(RegExp(r'"headOffice": "[0-9.]+"'), '"headOffice": "0"')
+    .replaceFirst(
+      RegExp(r'"prospectSpread": "[0-9.]+"'),
+      '"prospectSpread": "0"',
+    )
+    .replaceFirst(
+      RegExp(r'"prospectShock": "[0-9.]+"'),
+      '"prospectShock": "0"',
+    );
 final _calibration = File(
   '../../content/countries/calibration.json',
 ).readAsStringSync();

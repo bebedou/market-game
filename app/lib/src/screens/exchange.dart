@@ -7,6 +7,7 @@ import '../l10n.dart';
 import '../theme.dart';
 import '../visuals.dart';
 import '../widgets.dart';
+import 'startups.dart' show StartupsSection;
 import 'screener.dart';
 
 /// [sector]'s name in the player's language, or the table's own.
@@ -118,6 +119,11 @@ class ExchangeScreen extends StatelessWidget {
                 tr('stocks.dividendsYear'),
                 money(view.dividends, cents: false),
               ),
+              if (game.view.ventures > Money.zero)
+                Line(
+                  tr('startups.stakesOnPaper'),
+                  money(game.view.ventures, cents: false),
+                ),
               IndexRow(
                 title: tr('stocks.holdings'),
                 subtitle: tr('stocks.holdingsCount', {
@@ -131,6 +137,7 @@ class ExchangeScreen extends StatelessWidget {
             ],
           ],
         ),
+        const StartupsSection(),
         if (view.bids.any((b) => b.status == BidStatus.open))
           Section(
             title: tr('stocks.bidsOpen'),

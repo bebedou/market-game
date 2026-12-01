@@ -353,11 +353,11 @@ void main() {
           return cost.cents * 12 ~/ shop.profit.cents;
         }(),
     ];
-    // Within a few months of each other: where chains are at home, a little
+    // Within a third of each other: where chains are at home, a little
     // longer.
     final soonest = paybacks.reduce((a, b) => a < b ? a : b);
     final latest = paybacks.reduce((a, b) => a > b ? a : b);
-    expect(latest - soonest, lessThanOrEqualTo(4), reason: '$paybacks');
+    expect(latest * 3, lessThanOrEqualTo(soonest * 4), reason: '$paybacks');
   });
 
   test('a director opens restaurants that pay back within three years', () {

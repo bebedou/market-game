@@ -82,6 +82,8 @@ final class SoftwareDef implements TalentDef {
     required this.renewalSpread,
     this.salesCandidates = 0,
     this.business,
+    this.ventures,
+    this.licensing,
   });
 
   /// Customers in the world at the start: everyone who pays for software.
@@ -280,6 +282,14 @@ final class SoftwareDef implements TalentDef {
   /// fields with [SoftwareFieldDef.sectors].
   final SoftwareBusinessDef? business;
 
+  /// How start-ups are funded, if the scenario lets anyone invest in them:
+  /// without it, they start up and fold by formula alone.
+  final SoftwareVenturesDef? ventures;
+
+  /// How software companies license their IP to rivals and from them, if
+  /// the scenario allows it.
+  final SoftwareLicensingDef? licensing;
+
   /// The most of its company the next round may sell, after [raised]
   /// rounds; null once every round is raised.
   Fx? roundShare(int raised) =>
@@ -446,4 +456,120 @@ final class SoftwareRivalDef {
   final Fx marketing;
   final int age;
   final bool rest;
+}
+
+/// How start-ups are founded, funded and sold (see `Startups`): each has a
+/// named team from the market for software people, cash its founders put
+/// in, and raises rounds by the stage it has reached, as a player's
+/// software company does, open to the player for [roundDays].
+final class SoftwareVenturesDef {
+  const SoftwareVenturesDef({
+    required this.teamMin,
+    required this.foundersMonths,
+    required this.roundBelowMonths,
+    required this.roundDays,
+    required this.hireMonths,
+    required this.marketingShare,
+    required this.exitChance,
+    required this.buyPremium,
+    required this.sellDiscount,
+    required this.exitRevenue,
+    required this.earlyPremium,
+    this.valuationFloor = Money.zero,
+    this.exitMultiple,
+    this.roundRunway = 0,
+  });
+
+  /// The fewest people a start-up starts with; the most is
+  /// [SoftwareDef.startupTeam].
+  final int teamMin;
+
+  /// The months of its costs its founders put in.
+  final int foundersMonths;
+
+  /// The months of its costs below which it opens a round, and how long a
+  /// round stays open.
+  final int roundBelowMonths;
+  final int roundDays;
+
+  /// The months of its costs, with one more person, its cash must cover
+  /// for it to hire that person.
+  final int hireMonths;
+
+  /// The share of its cash it spends on marketing a month once it sells.
+  final Fx marketingShare;
+
+  /// The chance a month that its field's leading named rival buys it,
+  /// once it bills [exitRevenue] a year.
+  final Fx exitChance;
+
+  /// What its holders accept from a buyer, as times what it is worth.
+  final Fx buyPremium;
+
+  /// How far under a round's price a stake sold into it goes.
+  final Fx sellDiscount;
+
+  /// The revenue a year, at a price index of one, past which its field's
+  /// leading named rival may buy it.
+  final Money exitRevenue;
+
+  /// What investors pay for the team of a start-up still at the start-up
+  /// stage, as times what it would be worth in a player's company: the
+  /// chance a team that outpaces the market becomes far more.
+  final Fx earlyPremium;
+
+  /// The least investors value a start-up at in a round, at a price index
+  /// of one, while it is at the start-up stage.
+  final Money valuationFloor;
+
+  /// The most a buyer pays for a start-up, as times a year of its revenue;
+  /// no limit if null.
+  final Fx? exitMultiple;
+
+  /// The months of its loss a round raises, selling the share that buys
+  /// at its valuation, at most what its stage allows; zero to sell the
+  /// most its stage allows.
+  final int roundRunway;
+}
+
+/// How software companies license their IP (see `Licences`): a rival
+/// behind a player's software asks to license one of its IPs and pays a
+/// royalty on its revenue for [years]; a player's software may license a
+/// named rival's previous generation for [inYears].
+final class SoftwareLicensingDef {
+  const SoftwareLicensingDef({
+    required this.gap,
+    required this.years,
+    required this.perPoint,
+    required this.maxRoyalty,
+    required this.minGain,
+    required this.chance,
+    required this.offerDays,
+    required this.inGap,
+    required this.inYears,
+  });
+
+  /// How far under a licensed IP's level the licensee's product comes to.
+  final Fx gap;
+
+  /// How long a licence out runs.
+  final int years;
+
+  /// The royalty, as a share of the licensee's revenue, for each point of
+  /// level a licence gives it, and the most it comes to.
+  final Fx perPoint;
+  final Fx maxRoyalty;
+
+  /// The least a licence must lift a rival for it to ask, and the chance a
+  /// month that one which would asks.
+  final Fx minGain;
+  final Fx chance;
+
+  /// How long an offer stands.
+  final int offerDays;
+
+  /// How far under a licensed-in IP's level a product starts, and how long
+  /// a licence in runs.
+  final Fx inGap;
+  final int inYears;
 }

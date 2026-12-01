@@ -314,6 +314,19 @@ enum EntryReason {
 
   /// A month's amortisation of intellectual property in use.
   amortisation,
+
+  /// Money put into a start-up's round, and what a stake in one came to:
+  /// sold into a round, sold with it, or written off when it folded.
+  ventureInvestment,
+  ventureSale,
+
+  /// A start-up bought outright: its price, its cash and its IP.
+  startupPurchase,
+
+  /// Royalties on a licensed IP, paid or received, and a retired IP sold
+  /// outright.
+  royalty,
+  ipSale,
 }
 
 /// One double-entry posting in one party's books. [store], [product] and

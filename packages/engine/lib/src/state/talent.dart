@@ -4,6 +4,7 @@ import '../core/ids.dart';
 import '../core/rng.dart';
 import '../persistence/state_io.dart';
 import 'software.dart' show softwareVersion;
+import 'startups.dart' show startupsVersion;
 
 /// What a key person does in a lab. Append only.
 enum KeyRole {
@@ -49,6 +50,7 @@ final class KeyPerson {
     this.monthsWorked = 0,
     this.forSoftware = false,
     this.software,
+    this.rival,
   });
 
   KeyPerson.read(this.id, StateReader reader)
@@ -67,6 +69,12 @@ final class KeyPerson {
       software = reader.version >= softwareVersion
           ? switch (reader.readNullableInt()) {
               final index? => SoftwareId(index),
+              null => null,
+            }
+          : null,
+      rival = reader.version >= startupsVersion
+          ? switch (reader.readNullableInt()) {
+              final index? => SoftwareRivalId(index),
               null => null,
             }
           : null;
@@ -99,6 +107,9 @@ final class KeyPerson {
   /// The software company's product they build, if employed there.
   SoftwareId? software;
 
+  /// The start-up they work for, if employed by one.
+  SoftwareRivalId? rival;
+
   /// Whether their employer has seen enough to know their [level].
   bool knownAfter(int revealMonths) =>
       status == KeyStatus.employed && monthsWorked >= revealMonths;
@@ -117,7 +128,8 @@ final class KeyPerson {
       ..writeNullableInt(factory?.index)
       ..writeInt(monthsWorked)
       ..writeBool(forSoftware)
-      ..writeNullableInt(software?.index);
+      ..writeNullableInt(software?.index)
+      ..writeNullableInt(rival?.index);
   }
 }
 

@@ -378,6 +378,24 @@ String describeCommand(Command command, ContentDb content, Observation view) {
     WithdrawSoftwareBid(:final software) => tr('commands.withdrawSoftwareBid', {
       'name': softwareName(view, software),
     }),
+    InvestInStartup(:final rival, :final money) => tr(
+      'commands.investInStartup',
+      {'name': _startupName(view, rival), 'money': compactMoney(money)},
+    ),
+    SellStartupStake(:final rival) => tr('commands.sellStartupStake', {
+      'name': _startupName(view, rival),
+    }),
+    BuyStartup(:final rival) => tr('commands.buyStartup', {
+      'name': _startupName(view, rival),
+    }),
+    AnswerLicence(:final answer) => tr('commands.answerLicence.${answer.name}'),
+    LicenseRivalIp(:final software, :final rival) => tr(
+      'commands.licenseRivalIp',
+      {
+        'name': softwareName(view, software),
+        'rival': _startupName(view, rival),
+      },
+    ),
     ShutDownSoftware(:final software) => tr('commands.shutDownSoftware', {
       'name': softwareName(view, software),
     }),
@@ -528,3 +546,7 @@ String _softwarePersonName(Observation view, KeyPersonId id) {
   }
   return '';
 }
+
+/// The name of start-up or rival [rival], as the market shows it.
+String _startupName(Observation view, SoftwareRivalId rival) =>
+    view.softwareMarket?.rival(rival).name ?? '';

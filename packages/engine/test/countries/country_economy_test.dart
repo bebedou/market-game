@@ -7,7 +7,18 @@ import 'dart:io';
 import 'package:engine/engine.dart';
 import 'package:test/test.dart';
 
-final _tableJson = File('../../content/countries/euro.json').readAsStringSync();
+// Without head office costs or prospects: the table as calibrated.
+final _tableJson = File('../../content/countries/euro.json')
+    .readAsStringSync()
+    .replaceFirst(RegExp(r'"headOffice": "[0-9.]+"'), '"headOffice": "0"')
+    .replaceFirst(
+      RegExp(r'"prospectSpread": "[0-9.]+"'),
+      '"prospectSpread": "0"',
+    )
+    .replaceFirst(
+      RegExp(r'"prospectShock": "[0-9.]+"'),
+      '"prospectShock": "0"',
+    );
 final _calibration = File(
   '../../content/countries/calibration.json',
 ).readAsStringSync();

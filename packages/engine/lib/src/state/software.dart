@@ -5,7 +5,9 @@ import '../core/ids.dart';
 import '../core/money.dart';
 import '../core/safe_int.dart';
 import '../persistence/state_io.dart';
+import 'licences.dart';
 import 'software_tenders.dart';
+import 'startups.dart';
 
 /// The save version from which worlds keep a software market.
 const softwareVersion = 35;
@@ -457,6 +459,7 @@ final class SoftwareRival {
     this.renewsOn,
     this.generation = 1,
     this.discount = Fx.zero,
+    this.venture,
   }) : customersBefore = customers,
        ipSince = ipSince ?? founded;
 
@@ -495,6 +498,10 @@ final class SoftwareRival {
     generation = reader.readInt();
     if (reader.version < softwareTendersVersion) return;
     discount = Fx.raw(reader.readInt());
+    if (reader.version < startupsVersion) return;
+    appeal = Fx.raw(reader.readInt());
+    marketingBudget = Money(reader.readInt());
+    if (reader.readBool()) venture = Venture.read(reader);
   }
 
   final SoftwareRivalId id;
@@ -513,7 +520,7 @@ final class SoftwareRival {
   /// What it spends on marketing a month: a share of its revenue, and a
   /// budget on top.
   final Fx marketingShare;
-  final Money marketingBudget;
+  Money marketingBudget;
 
   /// What its people build a month with no lead on a new IP, as level, now
   /// and as it tends to.
@@ -521,7 +528,7 @@ final class SoftwareRival {
   Fx basePace;
 
   /// What its design adds, as lead.
-  final Fx appeal;
+  Fx appeal;
 
   /// Its place in `SoftwareDef.fields`.
   int field;
@@ -543,6 +550,9 @@ final class SoftwareRival {
   /// In a business field, how far under its usual price it bids: deeper
   /// after losing a tender to the player, easing after winning one.
   Fx discount;
+
+  /// A start-up's team, cash and owners, if it was founded with them.
+  Venture? venture;
 
   bool get selling => status == RivalStatus.selling;
 
@@ -567,7 +577,11 @@ final class SoftwareRival {
       ..writeInt(ipSince.number)
       ..writeNullableInt(renewsOn?.number)
       ..writeInt(generation)
-      ..writeInt(discount.raw);
+      ..writeInt(discount.raw)
+      ..writeInt(appeal.raw)
+      ..writeInt(marketingBudget.cents)
+      ..writeBool(venture != null);
+    venture?.write(writer);
   }
 }
 
@@ -614,13 +628,15 @@ final class SoftwareField {
 final class SoftwareMarket {
   SoftwareMarket({required this.fields, required this.rivals})
     : tenders = [],
-      contracts = [];
+      contracts = [],
+      licences = [];
 
   SoftwareMarket.read(StateReader reader)
     : fields = [],
       rivals = [],
       tenders = [],
-      contracts = [] {
+      contracts = [],
+      licences = [] {
     if (reader.version >= techStagesVersion) {
       for (var i = 0, n = reader.readInt(); i < n; i++) {
         fields.add(SoftwareField.read(reader));
@@ -646,6 +662,11 @@ final class SoftwareMarket {
         SoftwareContract.read(reader),
     ]);
     tendered = reader.readInt();
+    if (reader.version < startupsVersion) return;
+    licences.addAll([
+      for (var i = 0, n = reader.readInt(); i < n; i++)
+        SoftwareLicence.read(reader),
+    ]);
   }
 
   /// Its fields, by their place in `SoftwareDef.fields`.
@@ -662,6 +683,10 @@ final class SoftwareMarket {
 
   /// How many tenders were ever opened: the next one's number.
   int tendered = 0;
+
+  /// Licences of IP between the players' software and rivals, asked for,
+  /// running and past, by their number.
+  final List<SoftwareLicence> licences;
 
   /// Everyone who pays for software, in every field.
   int get customers => fields.fold(0, (sum, field) => sum + field.customers);
@@ -687,7 +712,12 @@ final class SoftwareMarket {
     for (final contract in contracts) {
       contract.write(writer);
     }
-    writer.writeInt(tendered);
+    writer
+      ..writeInt(tendered)
+      ..writeInt(licences.length);
+    for (final licence in licences) {
+      licence.write(writer);
+    }
   }
 }
 

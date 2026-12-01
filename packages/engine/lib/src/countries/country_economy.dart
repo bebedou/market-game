@@ -919,8 +919,79 @@ final class CountryEconomy {
   /// trade feel it.
   Fx demandIn(NationalCountry country, int trade) {
     final swing = table.regimes[regimeOf(country)].demand - Fx.one;
-    return Fx.one +
-        swing * table.amplitude * country.cycle * table.trades[trade].cycle;
+    return (Fx.one +
+            swing *
+                table.amplitude *
+                country.cycle *
+                table.trades[trade].cycle) *
+        prospectsOf(country, trade);
+  }
+
+  /// [trade]'s prospects in [country] this year against normal: drawn from
+  /// the game's seed, so they differ from game to game, and wandering year
+  /// by year (see [RegionalTuning.prospectSpread]).
+  Fx prospectsOf(NationalCountry country, int trade) {
+    final tuning = table.regional;
+    if (tuning.prospectSpread <= Fx.zero && tuning.prospectShock <= Fx.zero) {
+      return Fx.one;
+    }
+    final year = monthsRun ~/ 12;
+    final c = table.countries.indexOf(country);
+    final key = c * 100 + trade;
+    final cached = _prospects[key];
+    if (cached != null && cached.$1 == year) return cached.$2;
+    Fx draw(int y) =>
+        Rng.keyed(
+          seed,
+          RngStream.countries,
+          900000 + key,
+          y,
+        ).nextFx().timesInt(2) -
+        Fx.one;
+    var off = tuning.prospectSpread * draw(0);
+    for (var y = 1; y <= year; y++) {
+      off = off * tuning.prospectFade + tuning.prospectShock * draw(y);
+    }
+    var level = Fx.one + off;
+    if (level < const Fx.raw(5000)) level = const Fx.raw(5000);
+    _prospects[key] = (year, level);
+    return level;
+  }
+
+  /// Each country and trade's prospects for the year worked out, by
+  /// country times a hundred plus trade.
+  final _prospects = <int, (int, Fx)>{};
+
+  /// What a chain of [stores] shops of a trade in a country spends on its
+  /// head office and the like, as a share of its sales.
+  Fx headOfficeShare(int stores) {
+    final tuning = table.regional;
+    if (tuning.headOffice <= Fx.zero || stores <= 0) return Fx.zero;
+    // log2(1 + stores / base), in steps of a quarter doubling.
+    final ratio = Fx.one + Fx.raw(stores * Fx.scale ~/ tuning.headOfficeBase);
+    return tuning.headOffice * _log2(ratio);
+  }
+
+  /// The base-2 logarithm of [x], one or more, to a hundredth or so.
+  static Fx _log2(Fx x) {
+    var whole = 0;
+    var v = x;
+    while (v >= const Fx.raw(20000)) {
+      v = Fx.raw(v.raw ~/ 2);
+      whole++;
+    }
+    // log2(v) for v in [1, 2): by squaring.
+    var frac = 0;
+    var bit = Fx.scale ~/ 2;
+    for (var i = 0; i < 12; i++) {
+      v = Fx.raw(mulDivRound(v.raw, v.raw, Fx.scale));
+      if (v >= const Fx.raw(20000)) {
+        v = Fx.raw(v.raw ~/ 2);
+        frac += bit;
+      }
+      bit ~/= 2;
+    }
+    return Fx.raw(whole * Fx.scale + frac);
   }
 
   void _trade(
@@ -1004,6 +1075,33 @@ final class CountryEconomy {
             }
           },
         );
+      }
+    }
+    // No shop sells more than it can: what a region's spending would pour
+    // into the few shops left there beyond that goes unspent.
+    final capacity = table.regional.capacity;
+    if (capacity > Fx.zero) {
+      Money most(Money perStore, int stores) => Money(
+        mulDivRound(
+          perStore.times(country.priceIndex).times(capacity).cents,
+          stores,
+          12,
+        ),
+      );
+      for (final (i, chain) in chains.indexed) {
+        for (var r = 0; r < regions; r++) {
+          final cap = most(chain.perStore, regional[i][r]);
+          if (chainSales[i][r] > cap) {
+            sales[i] -= chainSales[i][r] - cap;
+            chainSales[i][r] = cap;
+          }
+        }
+      }
+      for (final (b, block) in blocks.indexed) {
+        for (var r = 0; r < regions; r++) {
+          final cap = most(block.perStore, block.regions[r].trading);
+          if (blockSales[b][r] > cap) blockSales[b][r] = cap;
+        }
       }
     }
     final months = country.tradeMonths[t]
@@ -1152,6 +1250,7 @@ final class CountryEconomy {
     final trade = table.trades[block.trade];
     final costs = block.costs;
     final monthly = Money(mulDivRound(block.perStore.cents, 1, 12));
+    final office = headOfficeShare(block.stores);
     final slot = monthsRun % 12;
     var total = Money.zero;
     var goods = Money.zero;
@@ -1169,7 +1268,7 @@ final class CountryEconomy {
           .times(Fx.one - block.discount);
       final regionMarketing = sold.times(block.marketing);
       final wages = country.wageIndex * country.wageLevels[r];
-      final regionStaff =
+      var regionStaff =
           monthly
               .timesInt(trading)
               .times(costs.staff)
@@ -1184,6 +1283,8 @@ final class CountryEconomy {
           .times(costs.premises)
           .times(country.priceIndex)
           .times(country.rentLevels[r]);
+      // Its head office, counted with its staff.
+      regionStaff += sold.times(office);
       region.sales[slot] = sold;
       region.profit[slot] =
           sold - regionGoods - regionMarketing - regionStaff - regionPremises;
@@ -1677,7 +1778,7 @@ final class CountryEconomy {
       company: company,
       format: format,
     );
-    return newShopOutlook(
+    final outlook = newShopOutlook(
       country,
       trade,
       // With [extra] thousandths of a shop of its placed there already.
@@ -1703,6 +1804,15 @@ final class CountryEconomy {
       ),
       perStore: perStore,
       drawMilli: (block?.regions[region].drawMilli ?? 0) + extra,
+    );
+    // One more shop costs its head office's share of its sales, and puts
+    // every shop of the chain's a little higher up the scale.
+    final n = (block?.stores ?? 0) + extra ~/ 1000;
+    final next = headOfficeShare(n + 1);
+    final marginal = next + (next - headOfficeShare(n)).timesInt(n);
+    return (
+      sales: outlook.sales,
+      profit: outlook.profit - outlook.sales.times(marginal),
     );
   }
 
@@ -1910,7 +2020,13 @@ final class CountryEconomy {
 
       monthly += sold(after) - sold(before);
     }
-    final sales = Money(monthly).timesInt(12);
+    var sales = Money(monthly).timesInt(12);
+    // No more than a shop can sell (see [RegionalTuning.capacity]).
+    final capacity = table.regional.capacity;
+    if (capacity > Fx.zero) {
+      final most = perStore.times(country.priceIndex).times(capacity);
+      if (sales > most) sales = most;
+    }
     final def = table.trades[trade];
     final wages = country.wageIndex * market.wageLevel;
     final staff =

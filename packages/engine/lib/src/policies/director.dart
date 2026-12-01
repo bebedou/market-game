@@ -17,6 +17,7 @@ import '../state/districts.dart';
 import '../observation/software_view.dart' show SoftwareView;
 import '../state/factory.dart' show FactoryStatus;
 import '../state/factory_sales.dart' show TenderStatus;
+import '../state/licences.dart' show LicenceStatus;
 import '../state/software.dart' show SoftwareStatus;
 import '../state/store.dart';
 import '../state/talent.dart' show KeyRole;
@@ -180,8 +181,13 @@ List<Command> direct(
         )
       : Money.zero;
   final term = content.finance.maxTermMonths;
+  // At least this share of an opening comes out of the company's own cash.
+  final own = content.directors!.ownShare;
   bool canPay(Money cost) =>
-      cost <= spare || (director.borrows && _thousands(cost - spare) <= credit);
+      cost <= spare ||
+      (director.borrows &&
+          spare >= cost.times(own) &&
+          _thousands(cost - spare) <= credit);
   // Pays for works, borrowing what there isn't to spare; returns the loan.
   Money pay(Money cost) {
     if (cost <= spare) {
@@ -491,10 +497,12 @@ StrategyId _strategyForFormat(
   }
 
   // What the company borrows towards [cost], with [earnings] of a store it
-  // buys counted: zero if it has the cash, may not borrow or the bank won't
-  // lend that much. Rounded up to a thousand.
+  // buys counted: zero if it has the cash, may not borrow, can't pay the
+  // director's own share of it, or the bank won't lend that much. Rounded
+  // up to a thousand.
   Money borrowing(Money cost, {Money earnings = Money.zero}) {
     if (!director.borrows || cost <= spare) return Money.zero;
+    if (spare < cost.times(content.directors!.ownShare)) return Money.zero;
     final wanted = _thousands(cost - spare);
     final room = credit + earnings.times(content.finance.earningsMultiple);
     return wanted <= room ? wanted : Money.zero;
@@ -1082,6 +1090,7 @@ void _directSoftware(
       ? false
       : _marketSoftware(view, software, goal, give);
   if (software.business) _bidForSoftware(view, content, software, goal, give);
+  _answerLicences(view, software, goal, give);
   final def = content.software;
   final current = software.current;
   if (def != null &&
@@ -1145,6 +1154,38 @@ void _directSoftware(
     give(
       RaiseRound(view.actor, software: software.id, share: share),
       SoftwareRoundRaised(today, software: software.id, share: share),
+    );
+  }
+}
+
+/// [software]'s answers to rivals asking to license its IP, by [goal]:
+/// harvesting, the licence or, offered for a retired IP, the sale; holding,
+/// a retired IP's licence alone; growing, none, keeping its lead.
+void _answerLicences(
+  Observation view,
+  SoftwareView software,
+  Goal goal,
+  void Function(Command? command, Memo memo) give,
+) {
+  for (final licence in software.licences) {
+    if (!licence.outward || licence.status != LicenceStatus.offered) continue;
+    final answer = switch (goal) {
+      Goal.harvest =>
+        licence.price > Money.zero ? LicenceAnswer.sell : LicenceAnswer.license,
+      Goal.hold =>
+        licence.retired ? LicenceAnswer.license : LicenceAnswer.decline,
+      Goal.grow || Goal.growFast => LicenceAnswer.decline,
+    };
+    give(
+      AnswerLicence(view.actor, licence: licence.number, answer: answer),
+      SoftwareLicenceAnswered(
+        view.today,
+        software: software.id,
+        rival: licence.rivalName,
+        generation: licence.generation,
+        answer: answer.index,
+        royalty: licence.royalty,
+      ),
     );
   }
 }

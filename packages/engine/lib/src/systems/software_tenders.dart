@@ -2,6 +2,7 @@ import '../content/content_db.dart';
 import '../content/software_def.dart';
 import '../core/calendar.dart';
 import '../core/fx.dart';
+import '../core/ids.dart';
 import '../core/money.dart';
 import '../core/rng.dart';
 import '../core/safe_int.dart';
@@ -276,6 +277,18 @@ abstract final class SoftwareTenders {
       // others' draws don't depend on whether it could.
       final swing = business.bidSpread * (rng.nextFx().timesInt(2) - Fx.one);
       if (lead < tender.floor) continue;
+      // A start-up needs references for a big lot, as the player does,
+      // and takes on one new contract a month, having no one else to sell.
+      if (rival.venture != null &&
+          ((tender.references > Money.zero &&
+                  _rivalReferences(world, market, rival) < tender.references) ||
+              market.contracts.any(
+                (contract) =>
+                    contract.rival == rival.id &&
+                    context.day.number - contract.starts.number < 30,
+              ))) {
+        continue;
+      }
       final price = tender.reference
           .times(rival.price)
           .times(Fx.one - rival.discount)
@@ -303,6 +316,30 @@ abstract final class SoftwareTenders {
         ..status = SoftwareTenderStatus.lost
         ..winner = winner.name
         ..winningPrice = winning;
+      // A start-up bills what it wins; the others hold their share.
+      if (winner.venture != null) {
+        market.contracts.add(
+          SoftwareContract(
+            number: tender.number,
+            software: const SoftwareId(-1),
+            rival: winner.id,
+            field: tender.field,
+            buyer: tender.buyer,
+            seats: tender.seats,
+            revenue: listingMonthRevenue(
+              world,
+              context.content,
+              tender.buyer.table,
+            ),
+            price: winning!,
+            floor: tender.floor,
+            months: tender.months,
+            starts: context.day,
+            ends: Day(context.day.number + tender.months * 365 ~/ 12),
+            priceIndex: world.macro.priceIndex,
+          ),
+        );
+      }
       if (bid && !winner.rest) {
         final eased = winner.discount - business.ease;
         winner.discount = eased.isNegative ? Fx.zero : eased;
@@ -318,6 +355,22 @@ abstract final class SoftwareTenders {
         ),
       );
     }
+  }
+
+  /// What start-up [rival]'s contracts running today bring in a year: its
+  /// references.
+  static Money _rivalReferences(
+    WorldState world,
+    SoftwareMarket market,
+    SoftwareRival rival,
+  ) {
+    var references = Money.zero;
+    for (final contract in market.contracts) {
+      if (contract.rival == rival.id && contract.runsOn(world.today)) {
+        references += contract.monthly.timesInt(12);
+      }
+    }
+    return references;
   }
 
   /// [tender] goes to [software]: a contract at its bid.
@@ -370,19 +423,30 @@ abstract final class SoftwareTenders {
     final renewing = <SoftwareContract>[];
     for (final contract in market.contracts) {
       if (contract.ended) continue;
-      final software = world.software[contract.software.index];
+      final rival = switch (contract.rival) {
+        final id? => market.rivals[id.index],
+        null => null,
+      };
+      final software = rival == null
+          ? world.software[contract.software.index]
+          : null;
       final buyer = contract.buyer.table < stocks.stocks.length
           ? stocks.stocks[contract.buyer.table]
           : null;
-      if (!software.running || buyer == null || !buyer.running) {
+      final vendorGone = rival == null
+          ? !software!.running
+          : rival.status == RivalStatus.folded;
+      if (vendorGone || buyer == null || !buyer.running) {
         contract.ended = true;
-        context.events.add(
-          SoftwareContractEnded(
-            number: contract.number,
-            software: contract.software,
-            renewed: false,
-          ),
-        );
+        if (rival == null) {
+          context.events.add(
+            SoftwareContractEnded(
+              number: contract.number,
+              software: contract.software,
+              renewed: false,
+            ),
+          );
+        }
         continue;
       }
       final revenue = listingMonthRevenue(
@@ -412,29 +476,29 @@ abstract final class SoftwareTenders {
           ..priceIndex = index;
       }
       if (day < contract.ends) continue;
-      final lead = software.level - market.fields[contract.field].standard;
+      final level = rival?.level ?? software!.level;
+      final selling =
+          rival?.selling ?? software!.status == SoftwareStatus.selling;
+      final lead = level - market.fields[contract.field].standard;
       final reference = seatPrice(world, def, contract.field);
-      if (software.status == SoftwareStatus.selling &&
+      final renewed =
+          selling &&
           lead >= contract.floor &&
-          contract.price <= reference.times(business.renewPrice)) {
+          contract.price <= reference.times(business.renewPrice);
+      if (renewed) {
         contract
           ..ends = Day(contract.ends.number + contract.months * 365 ~/ 12)
           ..renewals += 1;
-        context.events.add(
-          SoftwareContractEnded(
-            number: contract.number,
-            software: contract.software,
-            renewed: true,
-          ),
-        );
       } else {
         contract.ended = true;
         renewing.add(contract);
+      }
+      if (rival == null) {
         context.events.add(
           SoftwareContractEnded(
             number: contract.number,
             software: contract.software,
-            renewed: false,
+            renewed: renewed,
           ),
         );
       }
@@ -466,30 +530,7 @@ abstract final class SoftwareTenders {
     WorldState world,
     SoftwareDef def,
     SoftwareRival rival,
-  ) {
-    final market = world.softwareMarket!;
-    final field = rival.field;
-    if (!def.fields[field].business || !rival.selling) return Money.zero;
-    var players = Money.zero;
-    for (final contract in market.contracts) {
-      if (contract.field == field && contract.runsOn(world.today)) {
-        players += contract.monthly.timesInt(12);
-      }
-    }
-    var held = market.fields[field].budget - players;
-    if (held.isNegative) held = Money.zero;
-    var all = Fx.zero;
-    var mine = Fx.zero;
-    for (final other in def.rivals) {
-      if (other.field != field) continue;
-      all += other.share;
-      if (other.name == rival.name && other.rest == rival.rest) {
-        mine = other.share;
-      }
-    }
-    if (all <= Fx.zero) return Money.zero;
-    return Money(mulDivRound(held.cents, mine.raw, all.raw));
-  }
+  ) => businessRivalYear(world, def, rival);
 }
 
 /// Whole calendar months from [from] to [to].

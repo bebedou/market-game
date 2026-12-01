@@ -12,6 +12,7 @@ import '../state/software_tenders.dart';
 import '../state/talent.dart';
 import '../state/world_state.dart';
 import 'observation.dart' show KeyPersonView, candidateViews;
+import 'startup_view.dart';
 
 /// A rival in the software market, as anyone sees it.
 typedef RivalView = ({
@@ -114,11 +115,12 @@ typedef FieldView = ({
 
 /// The software market as anyone sees it.
 final class SoftwareMarketView {
-  const SoftwareMarketView({
+  SoftwareMarketView({
     required this.customers,
     required this.fields,
     required this.rivals,
-  });
+    List<StartupView> Function()? startups,
+  }) : _startups = startups;
 
   /// Everyone who pays for software, in every field.
   final int customers;
@@ -128,6 +130,16 @@ final class SoftwareMarketView {
 
   /// Every rival there ever was, by [SoftwareRivalId].
   final List<RivalView> rivals;
+
+  final List<StartupView> Function()? _startups;
+
+  /// Start-ups still running, and those ended in which the player held a
+  /// stake, newest first; worked out when first asked for.
+  late final List<StartupView> startups = _startups?.call() ?? const [];
+
+  /// Start-up [id], if it is one of [startups].
+  StartupView? startup(SoftwareRivalId id) =>
+      startups.where((startup) => startup.id == id).firstOrNull;
 
   RivalView rival(SoftwareRivalId id) => rivals[id.index];
 
@@ -247,6 +259,10 @@ final class SoftwareView {
     this.bidsOpen = 0,
     this.salesEdge = Fx.zero,
     this.references = Money.zero,
+    this.licences = const [],
+    this.licensable = const [],
+    this.royalties = Money.zero,
+    this.royaltiesOwed = Money.zero,
   });
 
   final SoftwareId id;
@@ -372,6 +388,15 @@ final class SoftwareView {
   final Fx salesEdge;
   final Money references;
 
+  /// Its licences out and in, asked for, running and past, newest first;
+  /// the named rivals whose previous generation the IP it is building may
+  /// license; and what its licences bring in and cost a month as things
+  /// stand.
+  final List<LicenceView> licences;
+  final List<LicensableView> licensable;
+  final Money royalties;
+  final Money royaltiesOwed;
+
   /// The owner's share of what the company is worth, on paper.
   Money get yourWorth => worth.worth.times(stake);
 
@@ -445,6 +470,7 @@ SoftwareMarketView? softwareMarketViewOf(WorldState world, ContentDb content) {
     rivals: List.unmodifiable([
       for (final rival in market.rivals) _rivalView(world, content, rival),
     ]),
+    startups: () => startupViews(world, content),
   );
 }
 
@@ -668,6 +694,10 @@ SoftwareView softwareViewOf(
     bidsOpen: softwareBidsOpen(market, software.id),
     salesEdge: softwareSalesEdge(world, def, software.id, shown: true),
     references: softwareReferences(world, software.id),
+    licences: licenceViews(world, content, software),
+    licensable: licensableViews(world, content, software),
+    royalties: softwareRoyalties(world, def, software),
+    royaltiesOwed: softwareRoyaltiesOwed(world, def, software),
     offer: offer == null || !company.isActive
         ? null
         : (

@@ -113,6 +113,13 @@ stage and a company's valuation phased from revenue to profit.
 stock market: the four business fields, budgets and tenders on the first
 of the month, a bid that wins a contract billed from then on, the
 refusals, and a contract renewing or going out to tender again.
+`startups_test` plays the prototype with the countries and the stock
+market: a start-up founded with a team and its founders' cash, a round
+opened, invested in and closed with everyone diluted, a stake sold into a
+round, a fold returning its people to the market and writing stakes off, a
+trade sale paying stakes, buying one outright into a company of its own or
+into software of its field, a licence requested, granted and paid, a
+retired IP sold, a licence in, and a save round trip.
 
 ## App tests
 

@@ -137,6 +137,14 @@ void _open(
     if (sector.byFormula) {
       stock.cycle = _cycleTarget(world, content, sector, listing.country);
     }
+    // Its prospects as the game starts, which differ from game to game.
+    if (listing.kind == ListingKind.formula && rules.trendSpread > Fx.zero) {
+      final draw = Rng.keyed(world.seed, RngStream.stocks, 6000 + t, 0);
+      stock.trend =
+          rules.trendSpread *
+          sector.risk *
+          (draw.nextFx().timesInt(2) - Fx.one);
+    }
     // A month of its books now stands for each of its last four quarters.
     final month = _month(world, content, def, market, listing, stock, economy);
     if (listing.kind == ListingKind.formula && month.profit > Money.zero) {
@@ -467,6 +475,15 @@ final class StockMarketSystem implements TickSystem {
         if (!stock.running || exchangeOfStock(def, market, i) != e) continue;
         final listing = listingOf(def, market, i);
         stock.bias = _toward(stock.bias, 0, fade) + _scaled(spread, rng);
+        // Its prospects change now and then: a new trend.
+        if (listing.kind == ListingKind.formula &&
+            rules.trendSpread > Fx.zero &&
+            rng.chance(Fx.raw(rules.trendChange.raw ~/ 12))) {
+          stock.trend =
+              rules.trendSpread *
+              def.sectors[listing.sector].risk *
+              (rng.nextFx().timesInt(2) - Fx.one);
+        }
         // One its controller has given a director is run as they run it.
         if (listing.kind == ListingKind.formula &&
             stock.director == null &&
@@ -1021,6 +1038,7 @@ Money listingMonthRevenue(WorldState world, ContentDb content, int i) {
         final growth =
             listing.growth +
             rules.managementGrowth.timesInt(grade) +
+            stock.trend +
             _growthOf(stock.growthLever);
         stock.share += mulDivRound(stock.share, growth.raw, 12 * Fx.scale);
         if (stock.share > _micro) stock.share = _micro;
@@ -1296,12 +1314,28 @@ Money stockWorth(
   if (listing.kind == ListingKind.software && content.software != null) {
     business = revenue.times(_softwareMultiple(world, content, stock, listing));
   } else if (profit > Money.zero) {
-    business = profit.times(earningsMultiple(world, content, def, listing));
+    business = profit.times(
+      earningsMultiple(
+        world,
+        content,
+        def,
+        listing,
+        expected: listing.kind == ListingKind.formula
+            ? (stock.trend +
+                      def.rules.managementGrowth.timesInt(
+                        stock.management - averageManagement,
+                      )) *
+                  def.rules.foresight
+            : Fx.zero,
+      ),
+    );
   }
   final floor = revenue.times(sector.floor);
   if (business < floor) business = floor;
   final cash = switch (listing.kind) {
-    ListingKind.formula => -stock.debt,
+    // Its debt costs it interest, already out of its profit, and it keeps
+    // about as much as it aims for: taken off again, it was counted twice.
+    ListingKind.formula => Money.zero,
     ListingKind.chain => chainOf(content, economy, listing)?.cash ?? Money.zero,
     ListingKind.company => () {
       final accounts = world.companies[listing.link].accounts;
@@ -1349,8 +1383,9 @@ Fx earningsMultiple(
   WorldState world,
   ContentDb content,
   StocksDef def,
-  ListingDef listing,
-) {
+  ListingDef listing, {
+  Fx expected = Fx.zero,
+}) {
   final rules = def.rules;
   final sector = def.sectors[listing.sector];
   final asked =
@@ -1360,7 +1395,8 @@ Fx earningsMultiple(
       rules.inflation -
       _realGrowth(content, listing.country) -
       sector.growth -
-      listing.growth;
+      listing.growth -
+      expected;
   final least = Fx.one.div(rules.maxEarningsMultiple);
   final multiple = Fx.one.div(asked > least ? asked : least);
   if (multiple < rules.minEarningsMultiple) return rules.minEarningsMultiple;

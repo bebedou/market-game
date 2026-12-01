@@ -1541,7 +1541,18 @@ final class DirectorsDef {
     required this.criticalShare,
     this.characters = const [],
     this.people = const [],
+    this.bonus = Fx.zero,
+    this.ownShare = Fx.zero,
   });
+
+  /// The share of its company's profit a month a director is paid besides
+  /// their salary, when it makes one: what makes a big company's CEO dear.
+  final Fx bonus;
+
+  /// The share of what an opening costs a director pays from the company's
+  /// own cash, borrowing the rest at most; with less to spare, they don't
+  /// open.
+  final Fx ownShare;
 
   /// The characters directors come with, each changing how they apply a
   /// brief; none in a scenario without persons.

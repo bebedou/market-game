@@ -90,7 +90,13 @@ export 'src/commands/command.dart'
         StartSoftware,
         WithdrawSoftwareBid,
         WakeNeighbourhood,
-        TakeLoan;
+        TakeLoan,
+        InvestInStartup,
+        SellStartupStake,
+        BuyStartup,
+        AnswerLicence,
+        LicenceAnswer,
+        LicenseRivalIp;
 export 'src/commands/refusal.dart' show Refusal;
 export 'src/commands/stock_trades.dart' show orderFee, orderImpact, orderValue;
 export 'src/content/content_db.dart';
@@ -147,6 +153,13 @@ export 'src/observation/observation.dart'
         StoreView;
 export 'src/observation/factory_sales_view.dart'
     show ContractView, FactorySalesView, ProducerView, SalesLine, TenderView;
+export 'src/observation/startup_view.dart'
+    show
+        LicensableView,
+        LicenceView,
+        StartupRoundView,
+        StartupStakeView,
+        StartupView;
 export 'src/observation/software_view.dart'
     show
         FieldView,
@@ -263,6 +276,8 @@ export 'src/state/software.dart'
         SoftwareStage,
         SoftwareStatus;
 export 'src/state/software_rules.dart' show SoftwareWorth, roundMoney;
+export 'src/state/startups.dart' show VentureEnd;
+export 'src/state/licences.dart' show LicenceStatus;
 export 'src/state/software_tenders.dart'
     show SoftwareBuyer, SoftwareTenderStatus;
 export 'src/state/talent.dart' show KeyRole;

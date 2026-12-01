@@ -37,6 +37,7 @@ import '../systems/stocks.dart' show ownListing;
 import '../state/businesses.dart';
 import '../state/stocks.dart' show Holding;
 import 'transfers.dart';
+import 'ventures.dart';
 import '../state/factory_sales.dart';
 import '../systems/factory_sales.dart'
     show breakContract, mostAccepted, retender;
@@ -134,6 +135,11 @@ Refusal? applyCommand(
     StartGeneration() => _startGeneration(world, content, command),
     BidSoftwareTender() => _bidSoftwareTender(world, content, command),
     WithdrawSoftwareBid() => _withdrawSoftwareBid(world, command),
+    InvestInStartup() => investInStartup(world, content, ledger, command),
+    SellStartupStake() => sellStartupStake(world, content, ledger, command),
+    BuyStartup() => buyStartup(world, content, ledger, command),
+    AnswerLicence() => answerLicence(world, content, ledger, command),
+    LicenseRivalIp() => licenseRivalIp(world, content, command),
     SetGenerationEffort() => _setGenerationEffort(world, content, command),
   };
 }

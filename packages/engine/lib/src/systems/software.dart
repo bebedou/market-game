@@ -17,8 +17,10 @@ import '../state/software_rules.dart';
 import '../state/talent.dart';
 import '../state/world_state.dart';
 import 'events.dart';
+import 'licences.dart';
 import 'settlement.dart';
 import 'software_tenders.dart';
+import 'startups.dart';
 import 'stocks.dart' show ownListing;
 import 'tick_system.dart';
 
@@ -78,6 +80,15 @@ final class SoftwareSystem implements TickSystem {
             waiting++;
           }
         case KeyStatus.employed:
+          if (person.rival case final rival?) {
+            // A start-up's ending moves its people on itself.
+            if (monthly) person.monthsWorked++;
+            assert(
+              world.softwareMarket!.rivals[rival.index].venture?.end == null,
+              'Someone works for a start-up that ended',
+            );
+            continue;
+          }
           final software = world.software[person.software!.index];
           if (!software.running ||
               !world.companies[software.company.index].isActive) {
@@ -153,7 +164,10 @@ final class SoftwareSystem implements TickSystem {
       if (rival.status == RivalStatus.folded) continue;
       final field = market.fields[rival.field];
       final rng = context.rng(RngStream.software, _rivalKeys + rival.id.index);
-      if (!rival.rest) {
+      if (rival.venture != null) {
+        // A start-up builds as fast as its people do.
+        Startups.pace(world, def, rival);
+      } else if (!rival.rest) {
         // Its share of its field a month ago against the month before.
         final lost =
             partsOf(rival.customers, field.customers) <
@@ -184,8 +198,9 @@ final class SoftwareSystem implements TickSystem {
       }
       final lead = rival.level - field.standard;
       final ahead = lead > Fx.zero ? lead : Fx.zero;
-      // Everyone else, as one, never ages: its products come and go.
-      final age = rival.rest
+      // Everyone else, as one, never ages: its products come and go. A
+      // start-up's IP ages from its launch, as a player's does.
+      final age = rival.rest || (rival.venture != null && !rival.selling)
           ? Fx.one
           : ageFactor(def, rival.field, day.number - rival.ipSince.number);
       rival.level += rival.pace.div((Fx.one + def.hardness * ahead) * age);
@@ -194,6 +209,11 @@ final class SoftwareSystem implements TickSystem {
         rival
           ..status = RivalStatus.selling
           ..launchedOn = day;
+        if (rival.venture != null) {
+          rival
+            ..ipSince = day
+            ..renewsOn = renewalDay(def, rival.field, day, rng.nextFx());
+        }
         context.events.add(RivalLaunched(rival: rival.id));
       }
       if (rival.renewsOn case final due? when rival.selling && !(due > day)) {
@@ -209,6 +229,7 @@ final class SoftwareSystem implements TickSystem {
         );
       }
       if (rival.startup &&
+          rival.venture == null &&
           monthOf(day) - monthOf(rival.founded) >= def.foldMonths &&
           rival.customers < def.foldCustomers) {
         rival.status = RivalStatus.folded;
@@ -226,6 +247,12 @@ final class SoftwareSystem implements TickSystem {
       _turn(world, context, def, market, field);
     }
     SoftwareTenders.month(world, context, def, market);
+    if (def.ventures case final ventures?) {
+      Startups.month(world, context, def, ventures, market);
+    }
+    if (def.licensing case final licensing?) {
+      Licences.month(world, context, def, licensing, market);
+    }
     for (final software in world.software) {
       if (!software.running) continue;
       software.record(
@@ -375,6 +402,10 @@ final class SoftwareSystem implements TickSystem {
   ) {
     final rng = context.rng(RngStream.software, _foundingKey);
     if (rng.nextFx() >= def.foundingChance) return;
+    if (def.ventures case final ventures?) {
+      Startups.found(world, context, def, ventures, market, rng);
+      return;
+    }
     final engineers = <Fx>[];
     final designers = <Fx>[];
     for (var i = 0; i < def.startupTeam; i++) {

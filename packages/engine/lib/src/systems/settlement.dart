@@ -1,6 +1,9 @@
 import '../accounting/ledger.dart';
+import '../core/calendar.dart';
 import '../core/fx.dart';
+import '../core/ids.dart';
 import '../core/money.dart';
+import '../reports/period_report.dart' show ReportPeriod;
 import '../state/entities.dart';
 import '../state/fixed_assets.dart';
 import '../state/orders.dart';
@@ -123,18 +126,34 @@ final class SettlementSystem implements TickSystem {
       final home = world.stores
           .where((store) => store.company == company.id && store.isTrading)
           .firstOrNull;
-      if (home == null) continue;
-      final salary = context.content.directors!
+      // Without a shop in full, they are paid at the first country's
+      // wages, beyond the districts played.
+      final directors = context.content.directors!;
+      var salary = directors
           .salaryOf(director)
-          .times(world.macroAt(context.content, home.market).wageIndex);
+          .times(
+            home == null
+                ? world.macro.wageIndex
+                : world.macroAt(context.content, home.market).wageIndex,
+          );
+      // On the first of the month, their share of what the month before
+      // made.
+      if (context.day.isFirstOfMonth && directors.bonus > Fx.zero) {
+        final made = _lastMonthProfit(world, company.id, context.day);
+        if (made > Money.zero) salary += made.times(directors.bonus);
+      }
       if (salary == Money.zero) continue;
       bill(
         context.ledger,
         company,
         AccountKind.salaries,
         Payable(
-          creditor: world.households[home.market.index].partyRef,
-          creditorAccount: AccountKind.salaries,
+          creditor: home == null
+              ? world.elsewhere.partyRef
+              : world.households[home.market.index].partyRef,
+          creditorAccount: home == null
+              ? AccountKind.revenue
+              : AccountKind.salaries,
           reason: EntryReason.salary,
           amount: salary,
           due: context.day,
@@ -303,4 +322,18 @@ void billInstallment(
     ..installmentsLeft = all || loan.installmentsLeft <= 1
         ? 0
         : loan.installmentsLeft - 1;
+}
+
+/// What [company] made the month before [day], by its month report, before
+/// its director's bonus.
+Money _lastMonthProfit(WorldState world, CompanyId company, Day day) {
+  for (final report in world.periodReports.reversed) {
+    if (report.company != company ||
+        report.period != ReportPeriod.month ||
+        !(report.start < day)) {
+      continue;
+    }
+    return report.profit;
+  }
+  return Money.zero;
 }

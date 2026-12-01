@@ -13,6 +13,10 @@ const stocksVersion = 38;
 /// control.
 const controlVersion = 39;
 
+/// The save version from which a company by formula has a trend of its
+/// own, which the market partly prices in.
+const trendVersion = 51;
+
 /// Who holds shares, bids or controls a company: the player's holding (the
 /// player in person), one of the player's companies by its index, or a
 /// raider.
@@ -164,6 +168,8 @@ final class Listing {
     if (reader.version < fixedAssetsVersion) return;
     assets = Money(reader.readInt());
     volume = Money(reader.readInt());
+    if (reader.version < trendVersion) return;
+    trend = Fx.raw(reader.readInt());
   }
 
   /// Its position in the table, or -1 for a company of the player's listed
@@ -229,6 +235,11 @@ final class Listing {
   /// to build (see `SectorDef.capital`).
   Money assets = Money.zero;
   Money volume = Money.zero;
+
+  /// For one by formula: how much faster or slower than its sector it grows
+  /// a year, as its prospects stand, which change now and then; investors
+  /// price in [StockRulesDef.foresight] of it.
+  Fx trend = Fx.zero;
 
   /// What it has sold and earned so far this quarter, in how many months.
   Money quarterRevenue = Money.zero;
@@ -325,7 +336,8 @@ final class Listing {
     writer
       ..writeNullableInt(director)
       ..writeInt(assets.cents)
-      ..writeInt(volume.cents);
+      ..writeInt(volume.cents)
+      ..writeInt(trend.raw);
   }
 }
 

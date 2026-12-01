@@ -11,6 +11,7 @@ import 'factory.dart' show FactoryStatus;
 import 'stocks.dart';
 import 'software.dart';
 import 'software_tenders.dart';
+import 'startup_rules.dart' show holdsStakes;
 import 'store.dart' show StoreStatus;
 import 'talent.dart';
 import 'world_state.dart';
@@ -344,7 +345,106 @@ Money softwareMonthProfit(
       revenue.times(softwareServing(def, software)) -
       marketing -
       softwareOffice(world, def, software) -
-      softwarePayroll(world, content, def, software);
+      softwarePayroll(world, content, def, software) +
+      softwareRoyalties(world, def, software) -
+      softwareRoyaltiesOwed(world, def, software);
+}
+
+/// What a business field's rivals named [rival]'s name bill a year: their
+/// share, among the field's rivals by the scenario's shares, of what its
+/// buyers spend beyond the contracts of the players' software and of
+/// start-ups. Start-ups have no share: they bill their contracts.
+Money businessRivalYear(
+  WorldState world,
+  SoftwareDef def,
+  SoftwareRival rival,
+) {
+  final market = world.softwareMarket!;
+  final field = rival.field;
+  if (!def.fields[field].business || !rival.selling) return Money.zero;
+  var players = Money.zero;
+  for (final contract in market.contracts) {
+    if (contract.field == field && contract.runsOn(world.today)) {
+      players += contract.monthly.timesInt(12);
+    }
+  }
+  var held = market.fields[field].budget - players;
+  if (held.isNegative) held = Money.zero;
+  var all = Fx.zero;
+  var mine = Fx.zero;
+  for (final other in def.rivals) {
+    if (other.field != field) continue;
+    all += other.share;
+    if (other.name == rival.name && other.rest == rival.rest) {
+      mine = other.share;
+    }
+  }
+  if (all <= Fx.zero || rival.startup) return Money.zero;
+  return Money(mulDivRound(held.cents, mine.raw, all.raw));
+}
+
+/// What [rival] bills a month as things stand: its customers at its price
+/// against its field's reference; in a business field, a named vendor's
+/// share of what buyers spend a year, or a start-up's contracts.
+Money rivalMonthRevenue(
+  WorldState world,
+  SoftwareDef def,
+  SoftwareRival rival,
+) {
+  if (!rival.selling) return Money.zero;
+  if (!def.fields[rival.field].business) {
+    return softwareReferencePrice(
+      world,
+      def,
+      rival.field,
+    ).times(rival.price).timesInt(rival.customers);
+  }
+  if (!rival.startup) {
+    return Money(businessRivalYear(world, def, rival).cents ~/ 12);
+  }
+  var revenue = Money.zero;
+  for (final contract in world.softwareMarket!.contracts) {
+    if (contract.rival == rival.id && contract.runsOn(world.today)) {
+      revenue += contract.monthly;
+    }
+  }
+  return revenue;
+}
+
+/// What [software] is paid a month in royalties on its IP licensed out, as
+/// things stand: each licensee's revenue at its royalty.
+Money softwareRoyalties(WorldState world, SoftwareDef def, Software software) {
+  final market = world.softwareMarket!;
+  var royalties = Money.zero;
+  for (final licence in market.licences) {
+    if (!licence.outward ||
+        !licence.running ||
+        licence.software != software.id) {
+      continue;
+    }
+    final rival = market.rivals[licence.rival.index];
+    royalties += rivalMonthRevenue(world, def, rival).times(licence.royalty);
+  }
+  return royalties;
+}
+
+/// What [software] pays a month in royalties on IP it licensed in: its
+/// own revenue at the royalty.
+Money softwareRoyaltiesOwed(
+  WorldState world,
+  SoftwareDef def,
+  Software software,
+) {
+  var owed = Money.zero;
+  for (final licence in world.softwareMarket!.licences) {
+    if (licence.outward ||
+        !licence.running ||
+        licence.software != software.id) {
+      continue;
+    }
+    owed += softwareRevenue(world, def, software).times(licence.royalty);
+  }
+  return owed;
 }
 
 Money softwareOffice(WorldState world, SoftwareDef def, Software software) =>
@@ -387,10 +487,13 @@ Fx softwareTrend(SoftwareDef def, int field, int customers) {
 /// [software]'s yearly growth in customers, from its record: against a
 /// year before, or, younger, against its first month with customers,
 /// scaled to a year. Zero with too little to go on.
-Fx softwareGrowth(Software software) {
-  final history = software.history;
-  if (history.isEmpty || software.customers <= 0) return Fx.zero;
-  final now = software.customers;
+Fx softwareGrowth(Software software) =>
+    historyGrowth(software.history, software.customers);
+
+/// Yearly growth to [now] customers from a [history] of months, as
+/// [softwareGrowth] has it.
+Fx historyGrowth(List<SoftwareMonth> history, int now) {
+  if (history.isEmpty || now <= 0) return Fx.zero;
   final back = history.length >= 13 ? history.length - 13 : 0;
   var from = back;
   while (from < history.length && history[from].customers <= 0) {
@@ -450,8 +553,60 @@ SoftwareWorth softwareWorth(
   Software software,
 ) {
   final company = world.companies[software.company.index];
-  final yearRevenue = softwareRevenue(world, def, software).timesInt(12);
-  final growth = softwareGrowth(software);
+  final field = software.field;
+  return worthByStage(
+    world,
+    content,
+    def,
+    field: field,
+    stage: software.stage,
+    stageSince: software.stageSince,
+    yearRevenue:
+        (softwareRevenue(world, def, software) +
+                softwareRoyalties(world, def, software))
+            .timesInt(12),
+    growth: softwareGrowth(software),
+    power: softwareBuildPower(world, def, software.id, shown: true),
+    lead: software.level - world.softwareMarket!.fields[field].standard,
+    age: ageFactor(def, field, ipAge(software.current, world.today)),
+    payroll: software.running
+        ? softwarePayroll(world, content, def, software)
+        : Money.zero,
+    ip: software.ipBook,
+    yearProfit: softwareYearProfit(software),
+    // What was paid for a start-up bought beyond its IP and cash is in its
+    // business's value already.
+    others:
+        company.accounts.netAssets -
+        company.accounts[AccountKind.intangibles] -
+        company.accounts[AccountKind.businessAssets],
+  );
+}
+
+/// What a software company in [field] is worth at [stage], reached
+/// [stageSince], on its [yearRevenue] growing by [growth], its team
+/// building with [power] (as its investors take it) a product [lead] ahead
+/// on an IP [age] (see `ageFactor`) costing [payroll] a month (nothing
+/// once it has stopped), its [ip] at cost and its [yearProfit]; plus
+/// [others], what it owns besides its IP less what it owes. See
+/// [softwareWorth].
+SoftwareWorth worthByStage(
+  WorldState world,
+  ContentDb content,
+  SoftwareDef def, {
+  required int field,
+  required SoftwareStage stage,
+  required Day stageSince,
+  required Money yearRevenue,
+  required Fx growth,
+  required Fx power,
+  required Fx lead,
+  required Fx age,
+  required Money payroll,
+  required Money ip,
+  required Money yearProfit,
+  required Money others,
+}) {
   final rising = growth > Fx.zero ? growth : Fx.zero;
   final economy =
       Fx.one + def.valuationCycle * (softwareDemand(world, content) - Fx.one);
@@ -462,28 +617,14 @@ SoftwareWorth softwareWorth(
   if (multiple < def.minMultiple) multiple = def.minMultiple;
   // Investors judge the team by its record: how much faster than the
   // standard it builds.
-  final market = world.softwareMarket!;
-  final field = software.field;
   final rise = fieldRise(def, field);
-  final pace = softwareProgress(
-    def,
-    softwareBuildPower(world, def, software.id, shown: true),
-    software.level - market.fields[field].standard,
-    age: ageFactor(def, field, ipAge(software.current, world.today)),
-  );
+  final pace = softwareProgress(def, power, lead, age: age);
   var faster = pace <= rise ? Fx.zero : (pace - rise).div(rise);
   if (faster > def.teamPaceCap) faster = def.teamPaceCap;
-  final team = software.running && faster > Fx.zero
-      ? softwarePayroll(
-          world,
-          content,
-          def,
-          software,
-        ).timesInt(def.teamMonths).times(faster)
+  final team = faster > Fx.zero
+      ? payroll.timesInt(def.teamMonths).times(faster)
       : Money.zero;
-  final ip = software.ipBook;
   final sales = yearRevenue.times(multiple);
-  final yearProfit = softwareYearProfit(software);
   var profitMultiple = def.profitMultiple + def.profitGrowthMultiple * rising;
   if (profitMultiple > def.maxProfitMultiple) {
     profitMultiple = def.maxProfitMultiple;
@@ -494,7 +635,7 @@ SoftwareWorth softwareWorth(
   }
   final growing = sales > team ? sales : team;
   final Money business;
-  switch (software.stage) {
+  switch (stage) {
     case SoftwareStage.startUp:
       final early = team + ip;
       business = sales > early ? sales : early;
@@ -504,7 +645,7 @@ SoftwareWorth softwareWorth(
       final earned = yearProfit.times(profitMultiple);
       final floor = yearRevenue.times(def.minMultiple);
       final mature = earned > floor ? earned : floor;
-      final months = monthsBetween(software.stageSince, world.today);
+      final months = monthsBetween(stageSince, world.today);
       business = months >= def.phaseMonths
           ? mature
           : growing +
@@ -516,10 +657,7 @@ SoftwareWorth softwareWorth(
                   ),
                 );
   }
-  final worth =
-      business +
-      company.accounts.netAssets -
-      company.accounts[AccountKind.intangibles];
+  final worth = business + others;
   return (
     worth: worth > Money.zero ? worth : Money.zero,
     business: business,
@@ -542,8 +680,12 @@ int monthsBetween(Day from, Day to) {
 
 /// What [software]'s last twelve months left it, from its record: fewer
 /// months scaled to a year.
-Money softwareYearProfit(Software software) {
-  final history = software.history;
+Money softwareYearProfit(Software software) =>
+    historyYearProfit(software.history);
+
+/// What the last twelve of [history]'s months left, fewer scaled to a
+/// year.
+Money historyYearProfit(List<SoftwareMonth> history) {
   if (history.isEmpty) return Money.zero;
   final from = history.length > 12 ? history.length - 12 : 0;
   var total = Money.zero;
@@ -555,10 +697,14 @@ Money softwareYearProfit(Software software) {
 }
 
 /// The months in a row, the latest last, [software] ended in profit.
-int monthsInProfit(Software software) {
+int monthsInProfit(Software software) =>
+    historyMonthsInProfit(software.history);
+
+/// The months in a row, the latest last, [history] ended in profit.
+int historyMonthsInProfit(List<SoftwareMonth> history) {
   var months = 0;
-  for (var i = software.history.length - 1; i >= 0; i--) {
-    if (software.history[i].profit <= Money.zero) break;
+  for (var i = history.length - 1; i >= 0; i--) {
+    if (history[i].profit <= Money.zero) break;
     months++;
   }
   return months;
@@ -575,17 +721,41 @@ SoftwareStage earnedStage(
   Software software, {
   bool listed = false,
 }) {
-  var stage = software.stage;
+  return stageEarned(
+    world,
+    def,
+    stage: software.stage,
+    selling: software.status == SoftwareStatus.selling,
+    monthRevenue: softwareRevenue(world, def, software),
+    history: software.history,
+    growth: softwareGrowth(software),
+    listed: listed,
+  );
+}
+
+/// The stage a company at [stage] has earned, as [earnedStage] has it,
+/// [selling] or not, billing [monthRevenue] with [history] behind it and
+/// growing by [growth].
+SoftwareStage stageEarned(
+  WorldState world,
+  SoftwareDef def, {
+  required SoftwareStage stage,
+  required bool selling,
+  required Money monthRevenue,
+  required List<SoftwareMonth> history,
+  required Fx growth,
+  bool listed = false,
+}) {
   if (stage == SoftwareStage.startUp &&
-      software.status == SoftwareStatus.selling &&
-      softwareRevenue(world, def, software).timesInt(12) >=
+      selling &&
+      monthRevenue.timesInt(12) >=
           def.scaleUpRevenue.times(world.macro.priceIndex)) {
     stage = SoftwareStage.scaleUp;
   }
   if (stage == SoftwareStage.scaleUp &&
       (listed ||
-          (monthsInProfit(software) >= def.companyMonths &&
-              softwareGrowth(software) < def.companyGrowth))) {
+          (historyMonthsInProfit(history) >= def.companyMonths &&
+              growth < def.companyGrowth))) {
     stage = SoftwareStage.company;
   }
   return stage;
@@ -596,13 +766,22 @@ SoftwareStage earnedStage(
 /// stage allows no more. A start-up raises the first
 /// [SoftwareDef.startupRounds] series, a scale-up the rest from the first
 /// beyond those, a company none.
-({int series, Fx share})? nextRound(SoftwareDef def, Software software) {
-  if (software.stage == SoftwareStage.company) return null;
-  var series = switch (software.rounds.lastOrNull) {
+({int series, Fx share})? nextRound(SoftwareDef def, Software software) =>
+    roundAfter(def, software.stage, software.rounds);
+
+/// The round a company at [stage] that raised [rounds] may raise next, as
+/// [nextRound] has it.
+({int series, Fx share})? roundAfter(
+  SoftwareDef def,
+  SoftwareStage stage,
+  List<FundingRound> rounds,
+) {
+  if (stage == SoftwareStage.company) return null;
+  var series = switch (rounds.lastOrNull) {
     final last? => last.series + 1,
     null => 0,
   };
-  final scaling = software.stage == SoftwareStage.scaleUp;
+  final scaling = stage == SoftwareStage.scaleUp;
   if (scaling && series < def.startupRounds) series = def.startupRounds;
   final limit = scaling ? def.roundShares.length : def.startupRounds;
   if (series >= limit) return null;
@@ -718,6 +897,7 @@ bool holdsSoftwareAlone(WorldState world, CompanyId company) {
   for (final other in world.companies) {
     if (other.parent == company && other.isActive) return false;
   }
+  if (holdsStakes(world, company.index)) return false;
   return world.stocks?.holdings.every(
         (holding) => holding.owner != company.index,
       ) ??

@@ -8,6 +8,8 @@ import 'package:engine/engine.dart';
 import 'package:engine/src/persistence/state_io.dart';
 import 'package:engine/src/state/invariants.dart';
 import 'package:engine/src/state/stocks.dart';
+import 'package:engine/src/systems/stocks.dart'
+    show earningsMultiple, listingOf;
 import 'package:test/test.dart';
 
 final _scenario = File(
@@ -535,5 +537,54 @@ void main() {
       expect(fast.results.last.equity, isNotNull);
       expect(invariantViolations(grown.world), isEmpty);
     });
+  });
+
+  test('each company by formula has a trend of its own as the market '
+      "opens, within the rules' spread for its trade's risk", () {
+    final game = _game();
+    game.step();
+    final market = game.world.stocks!;
+    final def = game.content.stocks!;
+    final spread = def.rules.trendSpread;
+    final trends = <Fx>{};
+    for (final (i, stock) in market.stocks.indexed) {
+      final listing = listingOf(def, market, i);
+      if (listing.kind != ListingKind.formula) continue;
+      // Riskier trades' trends run further.
+      expect(
+        stock.trend.abs() <= spread * def.sectors[listing.sector].risk,
+        isTrue,
+      );
+      trends.add(stock.trend);
+    }
+    expect(trends.length, greaterThan(10));
+  });
+
+  test("investors price in part of a company's trend: a declining one "
+      'is worth fewer years of profit', () {
+    final game = _game();
+    game.step();
+    final def = game.content.stocks!;
+    final market = game.world.stocks!;
+    final i = [
+      for (final (i, _) in market.stocks.indexed)
+        if (listingOf(def, market, i).kind == ListingKind.formula) i,
+    ].first;
+    final listing = listingOf(def, market, i);
+    final declining = earningsMultiple(
+      game.world,
+      game.content,
+      def,
+      listing,
+      expected: Fx.parse('-0.03'),
+    );
+    final growing = earningsMultiple(
+      game.world,
+      game.content,
+      def,
+      listing,
+      expected: Fx.parse('0.03'),
+    );
+    expect(declining < growing, isTrue);
   });
 }

@@ -13,6 +13,7 @@ import 'national_value.dart' show nationalBuyer, valueBlock;
 import 'sleepers.dart';
 import 'software.dart';
 import 'software_rules.dart';
+import 'startup_rules.dart' show holdsStakes;
 import 'store.dart';
 import 'valuation.dart' show bestBuyer, companyPrice, valueFactory, valueStore;
 import 'world_state.dart';
@@ -306,6 +307,7 @@ String? sharedHoldings(WorldState world, CompanyId company) {
   )) {
     return no('hasSubsidiaries');
   }
+  if (holdsStakes(world, company.id.index)) return no('sellStakesFirst');
   for (final key in businessKeysOf(world, content, company.id)) {
     final parts = businessParts(world, content, company.id, key);
     if (parts.blocks.isNotEmpty ||

@@ -8,7 +8,18 @@ import 'package:engine/src/state/invariants.dart';
 import 'package:test/test.dart';
 
 final _table = loadCountryTable(
-  File('../../content/countries/euro.json').readAsStringSync(),
+  // Without head office costs or prospects: the pace alone.
+  File('../../content/countries/euro.json')
+      .readAsStringSync()
+      .replaceFirst(RegExp(r'"headOffice": "[0-9.]+"'), '"headOffice": "0"')
+      .replaceFirst(
+        RegExp(r'"prospectSpread": "[0-9.]+"'),
+        '"prospectSpread": "0"',
+      )
+      .replaceFirst(
+        RegExp(r'"prospectShock": "[0-9.]+"'),
+        '"prospectShock": "0"',
+      ),
   File('../../content/countries/calibration.json').readAsStringSync(),
 );
 
@@ -20,7 +31,7 @@ ContentDb _scenario({String critical = '0.05'}) => loadScenario(
   _json
       .replaceFirst(
         '"name": "You", "cash": "20000.00"',
-        '"name": "You", "cash": "5000000.00"',
+        '"name": "You", "cash": "10000000.00"',
       )
       .replaceFirst('"criticalShare": "0.05"', '"criticalShare": "$critical"'),
   national: _table,
@@ -41,7 +52,7 @@ Simulation _game(ContentDb content) {
     InjectCapital(
       _player,
       company: _company,
-      amount: Money.parse('3000000.00'),
+      amount: Money.parse('8000000.00'),
     ),
   );
   expect(game.step().rejections, isEmpty);
@@ -90,9 +101,9 @@ void _hundred(Simulation game) {
 
 void main() {
   test('each grade grows a chain as fast as it runs well', () {
-    expect(_grade('promoted').growth, Fx.parse('0.015'));
-    expect(_grade('seasoned').growth, Fx.parse('0.035'));
-    expect(_grade('star').growth, Fx.parse('0.06'));
+    expect(_grade('promoted').growth, Fx.parse('0.010'));
+    expect(_grade('seasoned').growth, Fx.parse('0.025'));
+    expect(_grade('star').growth, Fx.parse('0.04'));
   });
 
   test("a chain's share of a country's market stays sound however big the "
@@ -190,8 +201,8 @@ void main() {
     _advance(game, 40);
     final france = _table.countries.indexWhere((c) => c.key == 'fr');
     final block = game.national!.countries[france].blocks.single;
-    // Four times their pace: three times over.
-    expect(block.strain, Fx.parse('3'));
+    // Six times their pace: five times over.
+    expect(block.strain, Fx.parse('5'));
     expect(strainFactor(block.strain) < Fx.parse('0.40'), isTrue);
     game.submit(hire(auto: true));
     _advance(game, 40);

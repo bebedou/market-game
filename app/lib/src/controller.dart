@@ -313,7 +313,11 @@ class SimulationController extends ChangeNotifier {
   /// The holding's cash and shares at their price, plus what its companies
   /// are worth ([companiesWorth]), less what the holding owes on its shares.
   Money get netWorth =>
-      _view.cash + _view.portfolio + companiesWorth - shareLoans;
+      _view.cash +
+      _view.portfolio +
+      _view.ventures +
+      companiesWorth -
+      shareLoans;
 
   /// What the holding's companies own less what they owe, those listed left
   /// out as their shares count among the holding's; a software company
@@ -1438,7 +1442,11 @@ class SimulationController extends ChangeNotifier {
             );
           }
         case RivalLaunched(:final rival)
-            when after.companies.any((c) => c.software?.running ?? false):
+            when after.companies.any(
+              (c) =>
+                  (c.software?.running ?? false) &&
+                  c.software!.field == after.softwareMarket?.rival(rival).field,
+            ):
           add(
             AlertKind.economy,
             tr('alerts.rivalLaunched', {'rival': rivalName(rival)}),
@@ -1448,6 +1456,64 @@ class SimulationController extends ChangeNotifier {
           add(
             AlertKind.economy,
             tr('alerts.rivalFolded', {'rival': rivalName(rival)}),
+          );
+        case StartupRoundOpened(:final rival, :final series, :final money)
+            when (after.softwareMarket?.startup(rival)?.yours ?? Fx.zero) >
+                Fx.zero:
+          add(
+            AlertKind.economy,
+            tr('alerts.startupRound', {
+              'name': rivalName(rival),
+              'series': series < 5
+                  ? tr('software.series.s$series')
+                  : tr('software.series.later', {'count': series + 1}),
+              'money': compactMoney(money),
+            }),
+          );
+        case StartupFolded(:final rival, :final held) when held:
+          add(
+            AlertKind.economy,
+            tr('alerts.startupFolded', {'name': rivalName(rival)}),
+          );
+        case StartupSold(
+              :final rival,
+              :final buyer,
+              :final price,
+              :final proceeds,
+            )
+            when proceeds > Money.zero:
+          add(
+            AlertKind.economy,
+            tr('alerts.startupSold', {
+              'name': rivalName(rival),
+              'buyer': rivalName(buyer),
+              'price': compactMoney(price),
+              'yours': compactMoney(proceeds),
+            }),
+          );
+        case LicenceOffered(:final number, :final software)
+            when after.companies.any((c) => c.software?.id == software):
+          final licence = after.companies
+              .map((c) => c.software)
+              .nonNulls
+              .expand((s) => s.licences)
+              .where((l) => l.number == number)
+              .firstOrNull;
+          if (licence != null) {
+            add(
+              AlertKind.stores,
+              tr('alerts.licenceOffered', {
+                'rival': licence.rivalName,
+                'name': softwareName(software),
+                'royalty': percent(licence.royalty),
+              }),
+            );
+          }
+        case LicenceEnded(:final software)
+            when after.companies.any((c) => c.software?.id == software):
+          add(
+            AlertKind.stores,
+            tr('alerts.licenceEnded', {'name': softwareName(software)}),
           );
         case SoftwareStageReached(:final software, :final company, :final stage)
             when mine.contains(company):

@@ -682,6 +682,8 @@ ContentDb loadScenario(
       criticalShare: node.has('criticalShare')
           ? node.fraction('criticalShare')
           : Fx.raw(500),
+      bonus: node.has('bonus') ? node.fraction('bonus') : Fx.zero,
+      ownShare: node.has('ownShare') ? node.fraction('ownShare') : Fx.zero,
       characters: List.unmodifiable(characters),
       people: people.every((p) => p == null)
           ? const []
@@ -1293,6 +1295,15 @@ StocksDef _stocks(
     managementMargin: rulesNode.nonNegativeFx('managementMargin'),
     managementGrowth: rulesNode.nonNegativeFx('managementGrowth'),
     managementPull: rulesNode.fraction('managementPull'),
+    trendSpread: rulesNode.has('trendSpread')
+        ? rulesNode.fraction('trendSpread')
+        : Fx.zero,
+    trendChange: rulesNode.has('trendChange')
+        ? rulesNode.fraction('trendChange')
+        : Fx.zero,
+    foresight: rulesNode.has('foresight')
+        ? rulesNode.fraction('foresight')
+        : Fx.zero,
     marginSpread: rulesNode.fraction('marginSpread'),
     unprovenMonths: rulesNode.nonNegativeInt('unprovenMonths'),
     chainReserveMonths: rulesNode.nonNegativeInt('chainReserveMonths'),
@@ -1728,7 +1739,19 @@ SoftwareDef _software(JsonNode node, LabsDef? labs) {
         ? node.nonNegativeInt('salesCandidates')
         : 0,
     business: business,
+    ventures: switch (node.optionalObject('ventures')) {
+      final v? => _softwareVentures(v),
+      null => null,
+    },
+    licensing: switch (node.optionalObject('licensing')) {
+      final l? => _softwareLicensing(l),
+      null => null,
+    },
   );
+  if (software.ventures case final ventures?
+      when ventures.teamMin > software.startupTeam) {
+    node.fail('ventures', 'teamMin must not be over startupTeam');
+  }
   if (software.startupRounds > software.roundShares.length) {
     node.fail('startupRounds', 'must not be more than the rounds');
   }
@@ -1785,6 +1808,51 @@ SoftwareBusinessDef _softwareBusiness(JsonNode node) {
   }
   node.finish();
   return business;
+}
+
+/// How start-ups are funded.
+SoftwareVenturesDef _softwareVentures(JsonNode node) {
+  final ventures = SoftwareVenturesDef(
+    teamMin: node.positiveInt('teamMin'),
+    foundersMonths: node.positiveInt('foundersMonths'),
+    roundBelowMonths: node.positiveInt('roundBelowMonths'),
+    roundDays: node.positiveInt('roundDays'),
+    hireMonths: node.positiveInt('hireMonths'),
+    marketingShare: node.fraction('marketingShare'),
+    exitChance: node.fraction('exitChance'),
+    buyPremium: node.nonNegativeFx('buyPremium'),
+    sellDiscount: node.fraction('sellDiscount'),
+    exitRevenue: node.positiveMoney('exitRevenue'),
+    earlyPremium: node.nonNegativeFx('earlyPremium'),
+    valuationFloor: node.has('valuationFloor')
+        ? node.money('valuationFloor')
+        : Money.zero,
+    exitMultiple: node.has('exitMultiple')
+        ? node.nonNegativeFx('exitMultiple')
+        : null,
+    roundRunway: node.has('roundRunway')
+        ? node.nonNegativeInt('roundRunway')
+        : 0,
+  );
+  node.finish();
+  return ventures;
+}
+
+/// How software companies license their IP.
+SoftwareLicensingDef _softwareLicensing(JsonNode node) {
+  final licensing = SoftwareLicensingDef(
+    gap: node.nonNegativeFx('gap'),
+    years: node.positiveInt('years'),
+    perPoint: node.fraction('perPoint'),
+    maxRoyalty: node.fraction('maxRoyalty'),
+    minGain: node.nonNegativeFx('minGain'),
+    chance: node.fraction('chance'),
+    offerDays: node.positiveInt('offerDays'),
+    inGap: node.nonNegativeFx('inGap'),
+    inYears: node.positiveInt('inYears'),
+  );
+  node.finish();
+  return licensing;
 }
 
 TaxDef _taxes(JsonNode node) {

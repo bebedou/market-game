@@ -32,6 +32,8 @@ import '../state/taxation.dart';
 import '../state/valuation.dart';
 import '../state/world_state.dart';
 import 'software_view.dart';
+import '../state/startup_rules.dart' show venturesWorth;
+import '../state/stocks.dart' show holdingOwner;
 import '../state/software_rules.dart' show softwareOf;
 import 'factory_sales_view.dart';
 
@@ -68,6 +70,7 @@ final class Observation {
     this.companyBooks = const [],
     this.guaranteeRoom = Money.zero,
     this.portfolio = Money.zero,
+    this.ventures = Money.zero,
     this.listedCompanies = const [],
     this.brands = const [],
     this.offers = const [],
@@ -211,6 +214,10 @@ final class Observation {
 
   /// What the actor's shares and index units are worth at today's prices.
   final Money portfolio;
+
+  /// What the stakes the actor's holding holds in start-ups are worth on
+  /// paper, at their latest rounds' prices.
+  final Money ventures;
 
   /// The player's companies listed on an exchange: their worth to the player
   /// is their shares, in [portfolio].
@@ -1279,6 +1286,9 @@ Observation observe(
     guaranteeRoom: guaranteeRoom(world, content, person),
     portfolio: actor == world.player
         ? portfolioWorth(world.stocks)
+        : Money.zero,
+    ventures: actor == world.player
+        ? venturesWorth(world, content, holdingOwner)
         : Money.zero,
     listedCompanies: [
       for (final stock in world.stocks?.stocks ?? const <Listing>[])

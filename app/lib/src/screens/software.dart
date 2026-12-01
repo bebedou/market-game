@@ -12,6 +12,7 @@ import '../visuals.dart';
 import '../widgets.dart';
 import 'restructure.dart' show MoveOrSellSection;
 import 'lab.dart' show PersonRow, points;
+import 'desk.dart' show openMail;
 import 'sales_desk_software.dart' show SoftwareSalesDesk;
 
 /// The shares a round may sell, as choices.
@@ -29,7 +30,7 @@ String _count(int count) => money(Money(count * 100), cents: false);
 
 /// [level], a level or pace in hundredths of a point, as points to one
 /// decimal.
-String _pointsText(Fx level) {
+String pointsText(Fx level) {
   final tenths = (level.raw.abs() + 5) ~/ 10;
   final sign = level.raw < 0 && tenths > 0 ? '−' : '';
   return '$sign${tenths ~/ 10}${tr('format.decimal')}${tenths % 10}';
@@ -313,7 +314,7 @@ class SoftwarePage extends StatelessWidget {
               title: tr('software.productAndTeam'),
               subtitle: tr('software.productAndTeamSub', {
                 'people': tr('software.people', {'count': team}),
-                'pace': _pointsText(software.pace),
+                'pace': pointsText(software.pace),
               }),
               onTap: () => context.openPage(
                 tr('software.productAndTeam'),
@@ -381,6 +382,8 @@ class SoftwarePage extends StatelessWidget {
         if (software.running && stage != SoftwareStage.company)
           _NextStage(software: software),
         if (software.running) _IpRegister(software: software, field: field),
+        if (software.running && game.content.software!.licensing != null)
+          _Licences(software: software),
         if (!software.running)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -479,10 +482,10 @@ class _StageFigures extends StatelessWidget {
           icon: Icons.speed,
           label: tr('software.developmentPace'),
           value: Text(
-            tr('software.paceValue', {'pace': _pointsText(software.pace)}),
+            tr('software.paceValue', {'pace': pointsText(software.pace)}),
           ),
           trend: tr('software.standardPace', {
-            'pace': _pointsText(software.rise),
+            'pace': pointsText(software.rise),
           }),
           trendSign: (software.pace - software.rise).raw.sign,
         ),
@@ -630,6 +633,169 @@ class _TestLine extends StatelessWidget {
 
 /// [software]'s intellectual property, generation by generation, against
 /// the best rival's in [field], then the race against the standard.
+/// [software]'s licences: royalties in and out, licences running, rivals'
+/// requests waiting, and the way to license a rival's IP while building.
+class _Licences extends StatelessWidget {
+  const _Licences({required this.software});
+
+  final SoftwareView software;
+
+  @override
+  Widget build(BuildContext context) {
+    final game = context.game;
+    final running = [
+      for (final licence in software.licences)
+        if (licence.status == LicenceStatus.running) licence,
+    ];
+    final asked = [
+      for (final licence in software.licences)
+        if (licence.status == LicenceStatus.offered) licence,
+    ];
+    final sold = [
+      for (final licence in software.licences)
+        if (licence.status == LicenceStatus.sold) licence,
+    ];
+    return Section(
+      title: tr('software.licences.title'),
+      children: [
+        if (software.royalties > Money.zero)
+          Line(
+            tr('software.licences.royaltiesIn'),
+            money(software.royalties.timesInt(12), cents: false),
+            strong: true,
+          ),
+        if (software.royaltiesOwed > Money.zero)
+          Line(
+            tr('software.licences.royaltiesOut'),
+            money(software.royaltiesOwed.timesInt(12), cents: false),
+          ),
+        for (final licence in running)
+          Line(
+            licence.outward
+                ? tr('software.licences.outLine', {
+                    'rival': licence.rivalName,
+                    'generation': licence.generation,
+                  })
+                : tr('software.licences.inLine', {
+                    'rival': licence.rivalName,
+                    'generation': licence.generation,
+                  }),
+            tr('software.licences.royaltyValue', {
+              'royalty': percent(licence.royalty),
+              'monthly': compactMoney(licence.monthly),
+            }),
+            hint: tr('software.licences.until', {
+              'date': shortDate(licence.ends ?? game.today),
+            }),
+          ),
+        for (final licence in sold)
+          Line(
+            tr('software.licences.soldLine', {
+              'rival': licence.rivalName,
+              'generation': licence.generation,
+            }),
+            compactMoney(licence.paid),
+          ),
+        for (final licence in asked)
+          IndexRow(
+            title: tr('software.licences.askedLine', {
+              'rival': licence.rivalName,
+              'generation': licence.generation,
+            }),
+            subtitle: tr('software.licences.askedSub', {
+              'royalty': percent(licence.royalty),
+              'date': shortDate(licence.expires),
+            }),
+            stamp: tr('software.licences.answerStamp'),
+            onTap: () => openMail(context, 'licence ${licence.number}'),
+          ),
+        if (software.licensable.isNotEmpty)
+          IndexRow(
+            title: tr('software.licences.licenseIn'),
+            subtitle: tr('software.licences.licenseInSub', {
+              'count': software.licensable.length,
+            }),
+            onTap: () => context.openPage(
+              tr('software.licences.licenseIn'),
+              (_) => [_LicenseInPage(id: software.id)],
+            ),
+          ),
+        if (running.isEmpty && asked.isEmpty && sold.isEmpty)
+          Hint(tr('software.licences.none')),
+        Hint(tr('software.licences.hint')),
+      ],
+    );
+  }
+}
+
+/// The named rivals whose previous generation the IP being built may
+/// license: where each would put it, and the royalty.
+class _LicenseInPage extends StatelessWidget {
+  const _LicenseInPage({required this.id});
+
+  final SoftwareId id;
+
+  @override
+  Widget build(BuildContext context) {
+    final game = context.game;
+    final found = game.softwareWith(id);
+    if (found == null) return Hint(tr('software.gone'));
+    final software = found.$2;
+    final years = game.content.software!.licensing!.inYears;
+    final building = software.status == SoftwareStatus.building
+        ? software.current
+        : software.next;
+    return Section(
+      title: tr('software.licences.licenseIn'),
+      children: [
+        if (building != null)
+          Line(tr('software.licences.buildingNow'), points(building.lead)),
+        for (final option in software.licensable)
+          Line(
+            option.name,
+            points(option.leadAfter),
+            hint: tr('software.licences.inOption', {
+              'royalty': percent(option.royalty),
+              'years': years,
+            }),
+          ),
+        Hint(tr('software.licences.inHint', {'years': years})),
+        for (final option in software.licensable)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: OutlinedButton(
+              onPressed: () async {
+                if (await confirm(
+                  context,
+                  title: tr('software.licences.inQuestion', {
+                    'rival': option.name,
+                  }),
+                  body: tr('software.licences.inBody', {
+                    'rival': option.name,
+                    'royalty': percent(option.royalty),
+                    'years': years,
+                  }),
+                  action: tr('software.licences.inConfirm'),
+                )) {
+                  game.submit(
+                    LicenseRivalIp(
+                      game.player,
+                      software: id,
+                      rival: option.rival,
+                    ),
+                  );
+                }
+              },
+              child: Text(
+                tr('software.licences.inButton', {'rival': option.name}),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 class _IpRegister extends StatelessWidget {
   const _IpRegister({required this.software, required this.field});
 
@@ -866,11 +1032,11 @@ class SoftwareProductPage extends StatelessWidget {
             ),
             Line(
               tr('software.pace'),
-              tr('software.paceValue', {'pace': _pointsText(software.pace)}),
+              tr('software.paceValue', {'pace': pointsText(software.pace)}),
             ),
             Line(
               tr('software.marketMoves'),
-              tr('software.paceValue', {'pace': _pointsText(software.rise)}),
+              tr('software.paceValue', {'pace': pointsText(software.rise)}),
             ),
             if (software.appeal > Fx.zero)
               Line(
@@ -1228,7 +1394,7 @@ class SoftwareMarketPage extends StatelessWidget {
             ],
             Line(
               tr('software.standardRise'),
-              tr('software.paceValue', {'pace': _pointsText(field.rise)}),
+              tr('software.paceValue', {'pace': pointsText(field.rise)}),
             ),
             Line(
               tr('software.ipAgeing'),

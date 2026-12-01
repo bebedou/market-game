@@ -532,6 +532,41 @@ sealed class Command {
         software: SoftwareId(reader.readInt()),
         tender: reader.readInt(),
       ),
+      InvestInStartup.tag => InvestInStartup(
+        actor,
+        rival: SoftwareRivalId(reader.readInt()),
+        money: Money(reader.readInt()),
+        company: switch (reader.readNullableInt()) {
+          final index? => CompanyId(index),
+          null => null,
+        },
+      ),
+      SellStartupStake.tag => SellStartupStake(
+        actor,
+        rival: SoftwareRivalId(reader.readInt()),
+        company: switch (reader.readNullableInt()) {
+          final index? => CompanyId(index),
+          null => null,
+        },
+      ),
+      BuyStartup.tag => BuyStartup(
+        actor,
+        rival: SoftwareRivalId(reader.readInt()),
+        company: switch (reader.readNullableInt()) {
+          final index? => CompanyId(index),
+          null => null,
+        },
+      ),
+      AnswerLicence.tag => AnswerLicence(
+        actor,
+        licence: reader.readInt(),
+        answer: LicenceAnswer.values[reader.readInt()],
+      ),
+      LicenseRivalIp.tag => LicenseRivalIp(
+        actor,
+        software: SoftwareId(reader.readInt()),
+        rival: SoftwareRivalId(reader.readInt()),
+      ),
       _ => throw FormatException('Unknown command tag $tag'),
     };
   }
@@ -2867,4 +2902,154 @@ final class WithdrawSoftwareBid extends Command {
   String toString() =>
       'WithdrawSoftwareBid(actor: ${actor.index}, '
       'software: ${software.index}, tender: $tender)';
+}
+
+/// Puts [money] into start-up [rival]'s open round from [company] of the
+/// actor's, or their holding if null.
+final class InvestInStartup extends Command {
+  const InvestInStartup(
+    super.actor, {
+    required this.rival,
+    required this.money,
+    this.company,
+  });
+
+  static const int tag = 76;
+
+  final SoftwareRivalId rival;
+  final Money money;
+  final CompanyId? company;
+
+  @override
+  void write(StateWriter writer) {
+    writer
+      ..writeInt(tag)
+      ..writeInt(actor.index)
+      ..writeInt(rival.index)
+      ..writeInt(money.cents)
+      ..writeNullableInt(company?.index);
+  }
+
+  @override
+  String toString() =>
+      'InvestInStartup(actor: ${actor.index}, rival: ${rival.index}, '
+      'money: ${money.toDecimalString()}, company: ${company?.index})';
+}
+
+/// Sells the stake [company] of the actor's, or their holding if null,
+/// holds in start-up [rival] into its open round, under the round's price.
+final class SellStartupStake extends Command {
+  const SellStartupStake(super.actor, {required this.rival, this.company});
+
+  static const int tag = 77;
+
+  final SoftwareRivalId rival;
+  final CompanyId? company;
+
+  @override
+  void write(StateWriter writer) {
+    writer
+      ..writeInt(tag)
+      ..writeInt(actor.index)
+      ..writeInt(rival.index)
+      ..writeNullableInt(company?.index);
+  }
+
+  @override
+  String toString() =>
+      'SellStartupStake(actor: ${actor.index}, rival: ${rival.index}, '
+      'company: ${company?.index})';
+}
+
+/// Buys start-up [rival] outright, at what its holders accept, by
+/// [company] of the actor's, or by their holding into a new company if
+/// null. A company selling software of the start-up's field takes it in.
+final class BuyStartup extends Command {
+  const BuyStartup(super.actor, {required this.rival, this.company});
+
+  static const int tag = 78;
+
+  final SoftwareRivalId rival;
+  final CompanyId? company;
+
+  @override
+  void write(StateWriter writer) {
+    writer
+      ..writeInt(tag)
+      ..writeInt(actor.index)
+      ..writeInt(rival.index)
+      ..writeNullableInt(company?.index);
+  }
+
+  @override
+  String toString() =>
+      'BuyStartup(actor: ${actor.index}, rival: ${rival.index}, '
+      'company: ${company?.index})';
+}
+
+/// An answer to a rival's request to license an IP. Append only.
+enum LicenceAnswer {
+  /// Grant the licence, for its royalty.
+  license,
+
+  /// Sell the retired IP outright instead, for the price offered.
+  sell,
+  decline,
+}
+
+/// Answers licence request [licence] to the actor's software.
+final class AnswerLicence extends Command {
+  const AnswerLicence(
+    super.actor, {
+    required this.licence,
+    required this.answer,
+  });
+
+  static const int tag = 79;
+
+  final int licence;
+  final LicenceAnswer answer;
+
+  @override
+  void write(StateWriter writer) {
+    writer
+      ..writeInt(tag)
+      ..writeInt(actor.index)
+      ..writeInt(licence)
+      ..writeInt(answer.index);
+  }
+
+  @override
+  String toString() =>
+      'AnswerLicence(actor: ${actor.index}, licence: $licence, '
+      'answer: ${answer.name})';
+}
+
+/// Licenses named rival [rival]'s previous generation for [software]'s IP
+/// being built: its first version, or a next generation.
+final class LicenseRivalIp extends Command {
+  const LicenseRivalIp(
+    super.actor, {
+    required this.software,
+    required this.rival,
+  });
+
+  static const int tag = 80;
+
+  final SoftwareId software;
+  final SoftwareRivalId rival;
+
+  @override
+  void write(StateWriter writer) {
+    writer
+      ..writeInt(tag)
+      ..writeInt(actor.index)
+      ..writeInt(software.index)
+      ..writeInt(rival.index);
+  }
+
+  @override
+  String toString() =>
+      'LicenseRivalIp(actor: ${actor.index}, software: ${software.index}, '
+      'rival: ${rival.index})';
 }

@@ -345,6 +345,11 @@ class _HoldingBooks extends StatelessWidget {
         ),
         if (view.stocks != null)
           Line(tr('dashboard.shares'), money(view.portfolio, cents: false)),
+        if (view.ventures > Money.zero)
+          Line(
+            tr('startups.stakesOnPaper'),
+            money(view.ventures, cents: false),
+          ),
         if (view.companies.isNotEmpty)
           Line(
             tr('dashboard.companiesWorth'),

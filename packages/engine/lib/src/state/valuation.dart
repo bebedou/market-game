@@ -12,6 +12,7 @@ import 'labs.dart';
 import 'national_value.dart';
 import 'history.dart';
 import 'software_rules.dart' show softwareOf, softwareWorth;
+import 'startup_rules.dart' show venturesWorth;
 import 'stocks.dart' show sharesWorth;
 import 'store.dart';
 import 'world_state.dart';
@@ -207,7 +208,10 @@ Money companyWorth(
   List<Valuation?>? values,
 }) {
   final accounts = company.accounts;
-  final shares = sharesWorth(world.stocks, company.id.index);
+  // Shares at their price, stakes in start-ups at their latest round's.
+  final shares =
+      sharesWorth(world.stocks, company.id.index) +
+      venturesWorth(world, content, company.id.index);
   Money floored(Money worth) => worth > Money.zero ? worth : Money.zero;
   if (content.acquisitions == null) {
     return floored(

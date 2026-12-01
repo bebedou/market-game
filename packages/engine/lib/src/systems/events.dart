@@ -166,6 +166,73 @@ final class RivalLaunched extends TickEvent {
   final SoftwareRivalId rival;
 }
 
+/// A start-up opened a round, for [money] at [value] before it.
+final class StartupRoundOpened extends TickEvent {
+  const StartupRoundOpened({
+    required this.rival,
+    required this.series,
+    required this.money,
+    required this.value,
+  });
+
+  final SoftwareRivalId rival;
+  final int series;
+  final Money money;
+  final Money value;
+}
+
+/// A start-up's round closed: the player's stakes in it were diluted, and
+/// any money of theirs in it bought its share.
+final class StartupRoundClosed extends TickEvent {
+  const StartupRoundClosed({required this.rival, required this.series});
+
+  final SoftwareRivalId rival;
+  final int series;
+}
+
+/// A start-up ran out of cash with no one to fund it: its people went back
+/// on the market, and stakes in it were written off.
+final class StartupFolded extends TickEvent {
+  const StartupFolded({required this.rival, required this.held});
+
+  final SoftwareRivalId rival;
+
+  /// Whether the player held a stake in it.
+  final bool held;
+}
+
+/// Its field's leading named rival bought a start-up, for [price]; the
+/// player's stakes in it were paid [proceeds].
+final class StartupSold extends TickEvent {
+  const StartupSold({
+    required this.rival,
+    required this.buyer,
+    required this.price,
+    required this.proceeds,
+  });
+
+  final SoftwareRivalId rival;
+  final SoftwareRivalId buyer;
+  final Money price;
+  final Money proceeds;
+}
+
+/// A rival asked to license an IP of the player's software.
+final class LicenceOffered extends TickEvent {
+  const LicenceOffered({required this.number, required this.software});
+
+  final int number;
+  final SoftwareId software;
+}
+
+/// A licence of the player's ran its term.
+final class LicenceEnded extends TickEvent {
+  const LicenceEnded({required this.number, required this.software});
+
+  final int number;
+  final SoftwareId software;
+}
+
 /// A chain opened a tender for a product the player's factories make.
 final class TenderOpened extends TickEvent {
   const TenderOpened({required this.number});

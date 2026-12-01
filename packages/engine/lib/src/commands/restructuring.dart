@@ -505,6 +505,37 @@ Refusal? _mergeCompany(
   for (final holding in world.stocks?.holdings ?? const <Holding>[]) {
     if (holding.owner == company.id.index) holding.owner = into.id.index;
   }
+  // Its stakes in start-ups, and its money in their rounds, too.
+  for (final rival in world.softwareMarket?.rivals ?? const <SoftwareRival>[]) {
+    final venture = rival.venture;
+    if (venture == null || venture.end != null) continue;
+    for (final stake in venture.stakes) {
+      if (stake.held && stake.owner == company.id.index) {
+        final already = venture.stakeOf(into.id.index);
+        if (already == null) {
+          stake.owner = into.id.index;
+        } else {
+          already
+            ..share += stake.share
+            ..cost += stake.cost;
+          stake
+            ..share = Fx.zero
+            ..cost = Money.zero
+            ..proceeds = Money.zero;
+        }
+      }
+    }
+    if (venture.round case final round?) {
+      for (var i = 0; i < round.pledged.length; i++) {
+        if (round.pledged[i].owner == company.id.index) {
+          round.pledged[i] = (
+            owner: into.id.index,
+            money: round.pledged[i].money,
+          );
+        }
+      }
+    }
+  }
   for (final loan in world.loans) {
     if (loan.company == company.id) loan.company = into.id;
   }
