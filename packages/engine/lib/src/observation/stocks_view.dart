@@ -190,6 +190,34 @@ typedef ShareLoanView = ({
   int installmentsLeft,
 });
 
+/// The player's own portfolio at the end of a month, as it began, or at
+/// the last close: what it was worth, what went in (cash paid for shares,
+/// their fees, shares of the player's company as it listed) and came out
+/// (what selling them fetched) since the record before, the dividends
+/// received before tax, its time-weighted growth so far and each
+/// exchange's index with dividends reinvested, both in [growthUnit]s.
+typedef PortfolioRecordView = ({
+  Day day,
+  Money value,
+  Money paidIn,
+  Money takenOut,
+  Money dividends,
+  int growth,
+  List<int> indices,
+});
+
+/// The record of the player's own portfolio: its first record as it began
+/// and one at the end of each month, oldest first, then where it stands at
+/// the last close; what shares sold fetched beyond their cost and fees;
+/// and the exchange of the country the player lives in, to measure it
+/// against. No records before it first held a share.
+typedef PortfolioView = ({
+  List<PortfolioRecordView> records,
+  PortfolioRecordView now,
+  Money realised,
+  int? benchmark,
+});
+
 /// The stock market as the player sees it.
 typedef StockMarketView = ({
   List<ExchangeView> exchanges,
@@ -206,6 +234,9 @@ typedef StockMarketView = ({
   /// set against a gain.
   Money dividends,
   Money lossCarried,
+
+  /// The record of the player's own holdings over time.
+  PortfolioView portfolio,
   List<BidView> bids,
   List<RaiderView> raiders,
   List<ShareLoanView> loans,
@@ -370,6 +401,7 @@ StockMarketView? stockMarketView(WorldState world, ContentDb content) {
         ? market.dividends
         : Money.zero,
     lossCarried: market.gainsLoss,
+    portfolio: _portfolioView(world, content, def, market),
     bids: List.unmodifiable(bids),
     raiders: List.unmodifiable(raiders),
     loans: List.unmodifiable([
@@ -382,6 +414,40 @@ StockMarketView? stockMarketView(WorldState world, ContentDb content) {
           installmentsLeft: loan.installmentsLeft,
         ),
     ]),
+  );
+}
+
+PortfolioView _portfolioView(
+  WorldState world,
+  ContentDb content,
+  StocksDef def,
+  StockMarket market,
+) {
+  final portfolio = market.portfolio;
+  PortfolioRecordView record(PortfolioRecord record) => (
+    day: record.day,
+    value: record.value,
+    paidIn: record.paidIn,
+    takenOut: record.takenOut,
+    dividends: record.dividends,
+    growth: record.growth,
+    indices: List.unmodifiable(record.indices),
+  );
+  return (
+    records: List.unmodifiable([
+      for (final entry in portfolio.records) record(entry),
+    ]),
+    now: (
+      day: Day(world.today.number - 1),
+      value: portfolio.value,
+      paidIn: portfolio.paidIn,
+      takenOut: portfolio.takenOut,
+      dividends: portfolio.dividends,
+      growth: portfolio.growth,
+      indices: List.unmodifiable(portfolio.indices),
+    ),
+    realised: portfolio.realised,
+    benchmark: def.exchangeOf(world.residence(content, world.player)),
   );
 }
 

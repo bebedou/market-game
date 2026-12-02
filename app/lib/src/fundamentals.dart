@@ -61,6 +61,16 @@ String ratioPercent(double? value) => value == null
     ? '—'
     : percentOf(decimalText((value * 100).toStringAsFixed(1)));
 
+/// A return as a signed percentage to one place, or a dash.
+String returnPercent(double? value) {
+  if (value == null) return '—';
+  final text = (value * 100).toStringAsFixed(1);
+  if (text == '0.0' || text == '-0.0') return percentOf(decimalText('0.0'));
+  return value > 0
+      ? '+${percentOf(decimalText(text))}'
+      : percentOf(decimalText(text)).replaceFirst('-', '−');
+}
+
 /// The stock market's sector of [format]'s trade, by position; null where
 /// the market lists none.
 int? sectorOfFormat(ContentDb content, FormatDef format) {

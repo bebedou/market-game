@@ -8,8 +8,9 @@ import 'package:engine/engine.dart';
 import 'package:engine/src/persistence/state_io.dart';
 import 'package:engine/src/state/invariants.dart';
 import 'package:engine/src/state/stocks.dart';
+import 'package:engine/src/systems/national.dart' show currentNational;
 import 'package:engine/src/systems/stocks.dart'
-    show earningsMultiple, listingOf;
+    show earningsMultiple, listingOf, stockWorth;
 import 'package:test/test.dart';
 
 final _scenario = File(
@@ -67,6 +68,14 @@ int _parisFormula(ContentDb content) {
 
 void _stepTo(Simulation game, int month, int day) {
   while (game.today.date.month != month || game.today.date.day != day) {
+    game.step();
+  }
+}
+
+/// Runs [game] to just after [year]'s first quarter results: its 2 January.
+void _stepToYear(Simulation game, int year) {
+  final day = Day.fromDate(year, 1, 2);
+  while (game.today < day) {
     game.step();
   }
 }
@@ -536,6 +545,159 @@ void main() {
       // Each quarter has its book value.
       expect(fast.results.last.equity, isNotNull);
       expect(invariantViolations(grown.world), isEmpty);
+    });
+
+    test('shrinking writes off what its lost sales tied up: none of it '
+        'comes back as cash', () {
+      final shrunk = _game();
+      final steady = _game();
+      final i = _parisFormula(_content);
+      shrunk.step();
+      steady.step();
+      for (var day = 0; day < 400; day++) {
+        shrunk.world.stocks!.stocks[i].trend = Fx.parse('-0.10');
+        steady.world.stocks!.stocks[i].trend = Fx.zero;
+        shrunk.step();
+        steady.step();
+      }
+      final small = shrunk.world.stocks!.stocks[i];
+      final usual = steady.world.stocks!.stocks[i];
+      expect(small.volume < usual.volume, isTrue);
+      expect(small.assets < usual.assets, isTrue);
+      // It sold less, so it earned less and owes more.
+      expect(small.debt > usual.debt, isTrue);
+    });
+
+    test('cash it keeps counts in its worth, its interest not again', () {
+      final rich = _game()..step();
+      final usual = _game()..step();
+      final def = _content.stocks!;
+      final i = _parisFormula(_content);
+      final cash = rich.world.stocks!.stocks[i].worth.times(Fx.parse('0.5'));
+      rich.world.stocks!.stocks[i].debt -= cash;
+      _stepToYear(rich, 2027);
+      _stepToYear(usual, 2027);
+      Money worth(Simulation game) => stockWorth(
+        game.world,
+        _content,
+        def,
+        listingOf(def, game.world.stocks!, i),
+        game.world.stocks!.stocks[i],
+        currentNational(game.world, _content),
+      );
+      final added = worth(rich) - worth(usual);
+      // About the cash: counted at its interest's multiple, as before,
+      // it added a third.
+      expect(added > cash.times(Fx.parse('0.9')), isTrue);
+      expect(added < cash.times(Fx.parse('1.1')), isTrue);
+    });
+  });
+
+  group('portfolio', () {
+    test('its record keeps what went in, and its time-weighted growth '
+        'follows the prices', () {
+      final game = _game()..step();
+      final i = _parisFormula(_content);
+      final before = _cash(game);
+      game.submit(BuyShares(game.world.player, of: i, units: 1000));
+      game.step();
+      final paid = before - _cash(game);
+      _stepTo(game, 2, 2);
+      final portfolio = game.world.stocks!.portfolio;
+      expect(portfolio.records, hasLength(2));
+      final (opening, january) = (portfolio.records[0], portfolio.records[1]);
+      // As it began: the evening before the first order.
+      expect(opening.value, Money.zero);
+      expect(opening.day.date.day, 1);
+      expect(january.day.date.day, 31);
+      expect(january.paidIn, paid);
+      expect(january.takenOut, Money.zero);
+      // No dividends in January: it grew as its value against its cost.
+      final grown = january.growth / growthUnit;
+      final valued = january.value.cents / paid.cents;
+      expect((grown - valued).abs(), lessThan(1e-6));
+    });
+
+    test('a sale is taken out, its gain realised, and the indices grow '
+        'with their dividends', () {
+      final game = _game()..step();
+      final i = _parisFormula(_content);
+      final player = game.world.player;
+      game.submit(BuyShares(player, of: i, units: 1000));
+      game.step();
+      final cost = game.world.stocks!.holding(i)!.cost;
+      _stepTo(game, 3, 31);
+      final before = _cash(game);
+      game.submit(SellShares(player, of: i, units: 1000));
+      game.step();
+      final fetched = _cash(game) - before;
+      final portfolio = game.world.stocks!.portfolio;
+      final march = portfolio.records.last;
+      expect(march.day.date.month, 3);
+      expect(march.takenOut > fetched, isTrue, reason: 'less fee and tax');
+      expect(march.value, Money.zero);
+      // Its gain is what it fetched, less the fee, against its cost.
+      expect(portfolio.realised.cents, isNot(0));
+      expect(
+        (portfolio.realised - (march.takenOut - cost)).magnitude <
+            march.takenOut.times(Fx.parse('0.01')),
+        isTrue,
+      );
+      // On 1 April, results paid dividends: each index's record grew by
+      // more than its level.
+      game.step();
+      final paris = game.world.stocks!.exchanges[0];
+      final level = paris.level.cents / paris.previous.cents;
+      expect(portfolio.indices[0] / march.indices[0], greaterThan(level));
+    });
+
+    test('it is saved and loaded with the game', () {
+      final game = _game()..step();
+      final i = _parisFormula(_content);
+      game.submit(BuyShares(game.world.player, of: i, units: 1000));
+      game.step();
+      final loaded = Simulation.load(_content, game.save());
+      expect(loaded.stateHash(), game.stateHash());
+      expect(loaded.world.stocks!.portfolio.records, hasLength(1));
+    });
+  });
+
+  group('dividends', () {
+    test('a company by formula pays at most its usual share of its profit '
+        'unless a controller sets its debt', () {
+      final game = _game();
+      final def = _content.stocks!;
+      final market = game.world.stocks!;
+      _stepToYear(game, 2028);
+      var paid = 0;
+      for (final (i, stock) in market.stocks.indexed) {
+        final listing = listingOf(def, market, i);
+        if (listing.kind != ListingKind.formula) continue;
+        for (final result in stock.results.skip(4)) {
+          final most = result.profit > Money.zero
+              ? result.profit.times(listing.payout)
+              : Money.zero;
+          expect(result.dividends <= most, isTrue, reason: listing.ticker);
+          if (result.dividends > Money.zero) paid++;
+        }
+      }
+      expect(paid, greaterThan(1000));
+    });
+
+    test('no listed company yields more than a fifth of its price, and the '
+        'middle one a few percent', () {
+      final game = _game();
+      for (var year = 0; year < 3; year++) {
+        final yields = [
+          for (final stock in game.observe(game.world.player).stocks!.stocks)
+            if (stock.listed && stock.cap > Money.zero)
+              stock.yearDividends.cents / stock.cap.cents,
+        ]..sort();
+        expect(yields.last, lessThan(0.20), reason: '${game.today.date}');
+        expect(yields[yields.length ~/ 2], lessThan(0.05));
+        expect(yields[yields.length ~/ 2], greaterThan(0.01));
+        _stepToYear(game, game.today.date.year + 1);
+      }
     });
   });
 

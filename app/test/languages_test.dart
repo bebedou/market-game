@@ -16,6 +16,7 @@ import 'package:market_game/src/screens/guide.dart';
 import 'package:market_game/src/screens/menu.dart';
 import 'package:market_game/src/screens/new_game.dart';
 import 'package:market_game/src/screens/shop.dart';
+import 'package:market_game/src/theme.dart';
 import 'package:market_game/src/widgets.dart';
 
 import 'flutter_test_config.dart';
@@ -174,6 +175,46 @@ void main() {
         useStrings(stringsFromFiles(code));
       });
       tearDown(() => useStrings(stringsFromFiles('en')));
+
+      testWidgets('the tab bar\'s labels keep to one line, on a narrow phone '
+          'too', (tester) async {
+        addTearDown(tester.view.reset);
+        final game = SimulationController.newGame(_content(), seed: 7);
+        for (final ratio in [2.75, 3.0]) {
+          tester.view
+            ..physicalSize = const Size(1080, 2340)
+            ..devicePixelRatio = ratio;
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: gameTheme(Brightness.light),
+              builder: (context, child) => ScreenMargins(child: child!),
+              home: HomeScreen(controller: game),
+            ),
+          );
+          // Selected, the market's label is at its widest.
+          await tester.tap(find.byIcon(Icons.candlestick_chart_outlined));
+          await _settle(tester);
+          double height(String tab) => tester
+              .renderObject<RenderBox>(
+                find.descendant(
+                  of: find.byType(NavigationBar),
+                  matching: find.text(tr('home.tabs.$tab')),
+                ),
+              )
+              .size
+              .height;
+          final line = height('world');
+          for (final tab in [
+            'holding',
+            'businesses',
+            'finance',
+            'market',
+            'books',
+          ]) {
+            expect(height(tab), line, reason: '$tab at ${1080 / ratio}');
+          }
+        }
+      });
 
       testWidgets('the main menu, the guide and a new game fit', (
         tester,
@@ -381,7 +422,10 @@ void main() {
         await tester.tap(find.byIcon(Icons.candlestick_chart_outlined));
         await _settle(tester);
         _checkWords(tester, 'market with raiders');
-        final holdings = find.widgetWithText(IndexRow, tr('stocks.holdings'));
+        final holdings = find.widgetWithText(
+          IndexRow,
+          tr('stocks.portfolio.statement'),
+        );
         await tester.ensureVisible(holdings);
         await _settle(tester);
         await tester.tap(holdings);

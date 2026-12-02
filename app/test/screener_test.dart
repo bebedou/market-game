@@ -171,7 +171,7 @@ void main() {
   testWidgets('the screener opens from the Market tab, in three views, and '
       'a result opens its stock', (tester) async {
     await pumpGame(tester, game);
-    await tester.tap(find.text('Market'));
+    await tester.tap(find.text('Investments'));
     await tester.pumpAndSettle();
     await openIndex(tester, 'Screener');
     // Ready-made screens, each with its count, the cheap one shown.

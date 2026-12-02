@@ -493,17 +493,17 @@ class _Portfolio extends StatelessWidget {
           Line(tr('stocks.dividendsYear'), money(view.dividends, cents: false)),
           for (final holding in biggest.take(_shown))
             HoldingRow(holding: holding),
-          if (view.holdings.length > _shown)
-            IndexRow(
-              title: tr('stocks.holdings'),
-              subtitle: tr('stocks.holdingsCount', {
-                'count': view.holdings.length,
-              }),
-              onTap: () => context.openPage(
-                tr('stocks.holdings'),
-                (_) => [const PortfolioPage()],
-              ),
+          IndexRow(
+            title: tr('stocks.portfolio.statement'),
+            subtitle: [
+              tr('stocks.holdingsCount', {'count': view.holdings.length}),
+              tr('stocks.portfolio.statementLine'),
+            ].join(' · '),
+            onTap: () => context.openPage(
+              tr('stocks.portfolio.statement'),
+              (_) => [const PortfolioPage()],
             ),
+          ),
         ],
       ],
     );

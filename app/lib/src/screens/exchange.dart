@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../format.dart';
 import '../fundamentals.dart';
 import '../l10n.dart';
+import '../portfolio_metrics.dart';
 import '../theme.dart';
 import '../visuals.dart';
 import '../widgets.dart';
@@ -75,6 +76,7 @@ class ExchangeScreen extends StatelessWidget {
     }
     final def = content.stocks!;
     final gain = view.worth - view.cost;
+    final metrics = portfolioMetrics(view.portfolio);
     return ListView(
       key: const PageStorageKey('stocks'),
       padding: const EdgeInsets.only(bottom: 12),
@@ -102,21 +104,37 @@ class ExchangeScreen extends StatelessWidget {
         Section(
           title: tr('stocks.yourPortfolio'),
           children: [
-            if (view.holdings.isEmpty)
+            if (view.holdings.isEmpty && metrics == null)
               Hint(tr('stocks.noHoldings'))
             else ...[
               Line(
-                tr('stocks.worth'),
+                tr('stocks.portfolio.marketValue'),
                 money(view.worth, cents: false),
                 strong: true,
               ),
               Line(
-                tr('stocks.sinceBought'),
+                tr('stocks.portfolio.unrealised'),
                 signedMoney(gain, cents: false),
                 color: gain.isNegative ? ledger.loss : ledger.gain,
               ),
+              if (metrics != null)
+                Line(
+                  metrics.annualised
+                      ? tr('stocks.portfolio.twrAnnual')
+                      : tr('stocks.portfolio.twr'),
+                  returnPercent(
+                    metrics.annualised ? metrics.twrAnnual : metrics.twr,
+                  ),
+                  color: _returnColor(
+                    ledger,
+                    metrics.annualised ? metrics.twrAnnual : metrics.twr,
+                  ),
+                  hint: tr('stocks.portfolio.since', {
+                    'date': longDate(metrics.since),
+                  }),
+                ),
               Line(
-                tr('stocks.dividendsYear'),
+                tr('stocks.portfolio.dividendsYear'),
                 money(view.dividends, cents: false),
               ),
               if (game.view.ventures > Money.zero)
@@ -125,12 +143,13 @@ class ExchangeScreen extends StatelessWidget {
                   money(game.view.ventures, cents: false),
                 ),
               IndexRow(
-                title: tr('stocks.holdings'),
-                subtitle: tr('stocks.holdingsCount', {
-                  'count': view.holdings.length,
-                }),
+                title: tr('stocks.portfolio.statement'),
+                subtitle: [
+                  tr('stocks.holdingsCount', {'count': view.holdings.length}),
+                  tr('stocks.portfolio.statementLine'),
+                ].join(' · '),
                 onTap: () => context.openPage(
-                  tr('stocks.holdings'),
+                  tr('stocks.portfolio.statement'),
                   (_) => [const PortfolioPage()],
                 ),
               ),
@@ -820,7 +839,19 @@ class _TradePageState extends State<TradePage> {
   }
 }
 
-/// Everything the player holds, and what it has earned them.
+/// Green ink for a gain, red for a loss, plain for nothing to speak of.
+Color? _returnColor(Ledger ledger, double? value) => value == null
+    ? null
+    : value >= 0.0005
+    ? ledger.gain
+    : value <= -0.0005
+    ? ledger.loss
+    : null;
+
+/// The player's portfolio statement, the owner's layout A: what it is
+/// worth and what went into it, its return time- and money-weighted
+/// beside the index where they live, its dividends, each year's
+/// performance, then every holding.
 class PortfolioPage extends StatelessWidget {
   const PortfolioPage({super.key});
 
@@ -829,7 +860,14 @@ class PortfolioPage extends StatelessWidget {
     final game = context.game;
     final ledger = Ledger.of(context);
     final view = game.view.stocks!;
+    final portfolio = view.portfolio;
+    final metrics = portfolioMetrics(portfolio);
     final gain = view.worth - view.cost;
+    final b = portfolio.benchmark;
+    final indexName = b == null || b >= view.exchanges.length
+        ? null
+        : view.exchanges[b].indexName;
+    final realised = portfolio.realised;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -837,19 +875,29 @@ class PortfolioPage extends StatelessWidget {
           title: tr('stocks.yourPortfolio'),
           children: [
             Line(
-              tr('stocks.worth'),
+              tr('stocks.portfolio.marketValue'),
               money(view.worth, cents: false),
               strong: true,
             ),
+            if (metrics != null)
+              Line(
+                tr('stocks.portfolio.netInvested'),
+                money(metrics.netInvested, cents: false),
+              ),
             Line(tr('stocks.paid'), money(view.cost, cents: false)),
             Line(
-              tr('stocks.sinceBought'),
+              tr('stocks.portfolio.unrealised'),
               signedMoney(gain, cents: false),
               color: gain.isNegative ? ledger.loss : ledger.gain,
             ),
             Line(
-              tr('stocks.dividendsYear'),
-              money(view.dividends, cents: false),
+              tr('stocks.portfolio.realised'),
+              signedMoney(realised, cents: false),
+              color: realised.isNegative
+                  ? ledger.loss
+                  : realised > Money.zero
+                  ? ledger.gain
+                  : null,
             ),
             if (view.lossCarried > Money.zero)
               Line(
@@ -866,15 +914,102 @@ class PortfolioPage extends StatelessWidget {
                   'months': loan.installmentsLeft,
                 }),
               ),
-            Hint(tr('stocks.taxHint')),
           ],
         ),
-        Section(
-          title: tr('stocks.holdings'),
-          children: [
-            for (final holding in view.holdings) HoldingRow(holding: holding),
-          ],
-        ),
+        if (metrics != null)
+          Section(
+            title: tr('stocks.portfolio.returns'),
+            children: [
+              Line(
+                tr('stocks.portfolio.twr'),
+                returnPercent(metrics.twr),
+                color: _returnColor(ledger, metrics.twr),
+                hint: tr('stocks.portfolio.since', {
+                  'date': longDate(metrics.since),
+                }),
+              ),
+              if (metrics.annualised)
+                Line(
+                  tr('stocks.portfolio.twrAnnual'),
+                  returnPercent(metrics.twrAnnual),
+                  color: _returnColor(ledger, metrics.twrAnnual),
+                ),
+              Line(
+                metrics.annualised
+                    ? tr('stocks.portfolio.irrAnnual')
+                    : tr('stocks.portfolio.irr'),
+                returnPercent(metrics.irr),
+                color: _returnColor(ledger, metrics.irr),
+              ),
+              if (indexName != null && metrics.index != null)
+                Line(
+                  metrics.annualised
+                      ? tr('stocks.portfolio.indexAnnual', {'index': indexName})
+                      : tr('stocks.portfolio.index', {'index': indexName}),
+                  returnPercent(
+                    metrics.annualised ? metrics.indexAnnual : metrics.index,
+                  ),
+                ),
+              Hint(tr('stocks.portfolio.returnsHint')),
+            ],
+          ),
+        if (metrics != null)
+          Section(
+            title: tr('stocks.portfolio.dividends'),
+            children: [
+              Line(
+                tr('stocks.portfolio.dividendsTotal'),
+                money(metrics.dividendsTotal, cents: false),
+              ),
+              Line(
+                tr('stocks.portfolio.dividendsYear'),
+                money(view.dividends, cents: false),
+              ),
+              Line(
+                tr('stocks.portfolio.yieldOnCost'),
+                ratioPercent(
+                  view.cost > Money.zero
+                      ? metrics.dividendsTwelveMonths.cents / view.cost.cents
+                      : null,
+                ),
+              ),
+              Hint(tr('stocks.taxHint')),
+            ],
+          ),
+        if (metrics != null && metrics.years.isNotEmpty)
+          Section(
+            title: tr('stocks.portfolio.years'),
+            children: [
+              RecordTable(
+                header: [
+                  tr('stocks.portfolio.year'),
+                  tr('stocks.portfolio.twrShort'),
+                  tr('stocks.portfolio.indexShort'),
+                  tr('stocks.portfolio.dividendsShort'),
+                ],
+                rows: [
+                  for (final year in metrics.years)
+                    [
+                      '${year.year}',
+                      returnPercent(year.twr),
+                      returnPercent(year.index),
+                      compactMoney(year.dividends),
+                    ],
+                ],
+                colors: [
+                  for (final year in metrics.years)
+                    [null, _returnColor(ledger, year.twr), null, null],
+                ],
+              ),
+            ],
+          ),
+        if (view.holdings.isNotEmpty)
+          Section(
+            title: tr('stocks.holdings'),
+            children: [
+              for (final holding in view.holdings) HoldingRow(holding: holding),
+            ],
+          ),
       ],
     );
   }

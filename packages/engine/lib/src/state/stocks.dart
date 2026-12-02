@@ -17,6 +17,14 @@ const controlVersion = 39;
 /// own, which the market partly prices in.
 const trendVersion = 51;
 
+/// The save version from which the market keeps the record of the
+/// player's own portfolio.
+const portfolioVersion = 52;
+
+/// A multiplier of one, in billionths: what a portfolio's or an index's
+/// growth is kept in.
+const growthUnit = 1000000000;
+
 /// Who holds shares, bids or controls a company: the player's holding (the
 /// player in person), one of the player's companies by its index, or a
 /// raider.
@@ -625,6 +633,120 @@ final class Holding {
   }
 }
 
+/// The player's own portfolio at the end of a month, or as it began: what
+/// it was worth that night, what went in and came out since the record
+/// before (cash paid for shares and fees, cash from selling them), the
+/// dividends received, its growth so far as a time-weighted multiplier,
+/// and each exchange's index with its dividends reinvested, both in
+/// [growthUnit]s.
+final class PortfolioRecord {
+  PortfolioRecord({
+    required this.day,
+    required this.value,
+    required this.paidIn,
+    required this.takenOut,
+    required this.dividends,
+    required this.growth,
+    required this.indices,
+  });
+
+  PortfolioRecord.read(StateReader reader)
+    : day = Day(reader.readInt()),
+      value = Money(reader.readInt()),
+      paidIn = Money(reader.readInt()),
+      takenOut = Money(reader.readInt()),
+      dividends = Money(reader.readInt()),
+      growth = reader.readInt(),
+      indices = [
+        for (var i = 0, n = reader.readInt(); i < n; i++) reader.readInt(),
+      ];
+
+  final Day day;
+  final Money value;
+  final Money paidIn;
+  final Money takenOut;
+  final Money dividends;
+  final int growth;
+  final List<int> indices;
+
+  void write(StateWriter writer) {
+    writer
+      ..writeInt(day.number)
+      ..writeInt(value.cents)
+      ..writeInt(paidIn.cents)
+      ..writeInt(takenOut.cents)
+      ..writeInt(dividends.cents)
+      ..writeInt(growth)
+      ..writeInt(indices.length);
+    for (final index in indices) {
+      writer.writeInt(index);
+    }
+  }
+}
+
+/// The record of the player's own portfolio, the holding's shares: its
+/// growth day by day, time-weighted, what it was worth at the last close,
+/// what went in, came out and was paid since the last [records] entry,
+/// its gains on shares sold, and each exchange's index with its dividends
+/// reinvested, to measure it against.
+final class Portfolio {
+  Portfolio(int exchanges)
+    : indices = List.filled(exchanges, growthUnit, growable: true),
+      records = [];
+
+  Portfolio.read(StateReader reader)
+    : growth = reader.readInt(),
+      value = Money(reader.readInt()),
+      paidIn = Money(reader.readInt()),
+      takenOut = Money(reader.readInt()),
+      dividends = Money(reader.readInt()),
+      realised = Money(reader.readInt()),
+      indices = [
+        for (var i = 0, n = reader.readInt(); i < n; i++) reader.readInt(),
+      ],
+      records = [
+        for (var i = 0, n = reader.readInt(); i < n; i++)
+          PortfolioRecord.read(reader),
+      ];
+
+  int growth = growthUnit;
+  Money value = Money.zero;
+  Money paidIn = Money.zero;
+  Money takenOut = Money.zero;
+  Money dividends = Money.zero;
+
+  /// What shares sold fetched, less their fees and what they cost.
+  Money realised = Money.zero;
+  final List<int> indices;
+
+  /// Its first record, as it began, then one at the end of each month.
+  final List<PortfolioRecord> records;
+
+  /// Not saved, as the day's run empties them: shares that came in today
+  /// without cash (the player's company listed), and what an index unit
+  /// of each exchange was paid in dividends today.
+  Money inKind = Money.zero;
+  final indexDividends = <Money>[];
+
+  void write(StateWriter writer) {
+    writer
+      ..writeInt(growth)
+      ..writeInt(value.cents)
+      ..writeInt(paidIn.cents)
+      ..writeInt(takenOut.cents)
+      ..writeInt(dividends.cents)
+      ..writeInt(realised.cents)
+      ..writeInt(indices.length);
+    for (final index in indices) {
+      writer.writeInt(index);
+    }
+    writer.writeInt(records.length);
+    for (final record in records) {
+      record.write(writer);
+    }
+  }
+}
+
 /// The stock market: every exchange and listed company by position in the
 /// table, each sector's trend in each country, and the player's holdings.
 final class StockMarket {
@@ -636,7 +758,8 @@ final class StockMarket {
   }) : holdings = [],
        bids = [],
        raiders = [],
-       loans = [];
+       loans = [],
+       portfolio = Portfolio(exchanges.length);
 
   StockMarket.read(StateReader reader)
     : mood = reader.readInt(),
@@ -675,6 +798,13 @@ final class StockMarket {
       nextBid = reader.readInt();
       nextLoan = reader.readInt();
     }
+    if (reader.version >= portfolioVersion) {
+      portfolio = Portfolio.read(reader);
+    } else {
+      // Its record starts from what it held at the last close.
+      portfolio = Portfolio(exchanges.length)
+        ..value = sharesWorth(this, holdingOwner);
+    }
   }
 
   /// The whole market's mood, which every exchange shares in part.
@@ -703,6 +833,9 @@ final class StockMarket {
   final List<ShareLoan> loans;
   int nextBid = 1;
   int nextLoan = 1;
+
+  /// The record of the player's own holdings.
+  late Portfolio portfolio;
 
   /// Public stakes sold whole today, still to be made public as gone; not
   /// saved, as the day's run empties it.
@@ -789,6 +922,7 @@ final class StockMarket {
     writer
       ..writeInt(nextBid)
       ..writeInt(nextLoan);
+    portfolio.write(writer);
   }
 }
 

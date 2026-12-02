@@ -306,35 +306,41 @@ class _HomeScreenState extends State<HomeScreen> {
                           top: BorderSide(color: ledger.ink, width: 2),
                         ),
                       ),
-                      child: NavigationBar(
-                        selectedIndex: _tab.index,
-                        onDestinationSelected: (i) => _pick(HomeTab.values[i]),
-                        destinations: [
-                          NavigationDestination(
-                            icon: Icon(Icons.account_balance_outlined),
-                            label: tr('home.tabs.holding'),
+                      child: LayoutBuilder(
+                        builder: (context, bar) => Theme(
+                          data: _labelsFitting(context, bar.maxWidth),
+                          child: NavigationBar(
+                            selectedIndex: _tab.index,
+                            onDestinationSelected: (i) =>
+                                _pick(HomeTab.values[i]),
+                            destinations: [
+                              NavigationDestination(
+                                icon: Icon(Icons.account_balance_outlined),
+                                label: tr('home.tabs.holding'),
+                              ),
+                              NavigationDestination(
+                                icon: Icon(Icons.storefront_outlined),
+                                label: tr('home.tabs.businesses'),
+                              ),
+                              NavigationDestination(
+                                icon: Icon(Icons.payments_outlined),
+                                label: tr('home.tabs.finance'),
+                              ),
+                              NavigationDestination(
+                                icon: Icon(Icons.public_outlined),
+                                label: tr('home.tabs.world'),
+                              ),
+                              NavigationDestination(
+                                icon: Icon(Icons.candlestick_chart_outlined),
+                                label: tr('home.tabs.market'),
+                              ),
+                              NavigationDestination(
+                                icon: Icon(Icons.menu_book_outlined),
+                                label: tr('home.tabs.books'),
+                              ),
+                            ],
                           ),
-                          NavigationDestination(
-                            icon: Icon(Icons.storefront_outlined),
-                            label: tr('home.tabs.businesses'),
-                          ),
-                          NavigationDestination(
-                            icon: Icon(Icons.payments_outlined),
-                            label: tr('home.tabs.finance'),
-                          ),
-                          NavigationDestination(
-                            icon: Icon(Icons.public_outlined),
-                            label: tr('home.tabs.world'),
-                          ),
-                          NavigationDestination(
-                            icon: Icon(Icons.candlestick_chart_outlined),
-                            label: tr('home.tabs.market'),
-                          ),
-                          NavigationDestination(
-                            icon: Icon(Icons.menu_book_outlined),
-                            label: tr('home.tabs.books'),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
                   ],
@@ -344,6 +350,49 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       ),
+    ),
+  );
+}
+
+/// The theme, with the tab bar's labels made small enough that the widest,
+/// selected, fits on one line in its tab of a bar [width] wide: a narrow
+/// phone or a long word (Investments, Inversiones) would otherwise break it.
+ThemeData _labelsFitting(BuildContext context, double width) {
+  final theme = Theme.of(context);
+  final labels = theme.navigationBarTheme.labelTextStyle;
+  // The bar's labels inherit its text style, letter spacing included.
+  final base = theme.textTheme.bodyMedium ?? const TextStyle();
+  TextStyle? styleOf(Set<WidgetState> states) {
+    final style = labels?.resolve(states);
+    return style == null ? null : base.merge(style);
+  }
+
+  final selected = styleOf({WidgetState.selected});
+  if (selected?.fontSize == null || !width.isFinite) return theme;
+  var widest = 0.0;
+  const tabs = ['holding', 'businesses', 'finance', 'world', 'market', 'books'];
+  for (final tab in tabs) {
+    final painter = TextPainter(
+      text: TextSpan(text: tr('home.tabs.$tab'), style: selected),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    if (painter.width > widest) widest = painter.width;
+    painter.dispose();
+  }
+  // A pixel spare for rounding.
+  final room = width / HomeTab.values.length - 1;
+  if (widest <= room) return theme;
+  final scale = room / widest;
+  return theme.copyWith(
+    navigationBarTheme: theme.navigationBarTheme.copyWith(
+      labelTextStyle: WidgetStateProperty.resolveWith((states) {
+        final style = styleOf(states)!;
+        return style.copyWith(
+          fontSize: style.fontSize! * scale,
+          letterSpacing: (style.letterSpacing ?? 0) * scale,
+        );
+      }),
     ),
   );
 }

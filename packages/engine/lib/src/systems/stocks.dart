@@ -146,9 +146,11 @@ void _open(
           (draw.nextFx().timesInt(2) - Fx.one);
     }
     // A month of its books now stands for each of its last four quarters.
-    final month = _month(world, content, def, market, listing, stock, economy);
+    var month = _month(world, content, def, market, listing, stock, economy);
     if (listing.kind == ListingKind.formula && month.profit > Money.zero) {
       stock.debt = month.profit.timesInt(12).times(listing.debt);
+      // Its quarters were after the interest on that debt.
+      month = _month(world, content, def, market, listing, stock, economy);
     }
     if (listing.kind == ListingKind.formula) {
       // What it holds: the table's book value and its net debt, or its
@@ -206,6 +208,9 @@ void _open(
         level: base,
       ),
     );
+    if (market.portfolio.indices.length < market.exchanges.length) {
+      market.portfolio.indices.add(growthUnit);
+    }
   }
 }
 
@@ -264,6 +269,7 @@ final class StockMarketSystem implements TickSystem {
         exchange.close();
       }
     }
+    _recordPortfolio(world, context, market);
   }
 
   /// Books every listed company's month just ended, and takes off the
@@ -362,18 +368,20 @@ final class StockMarketSystem implements TickSystem {
         chain.cash -= dividends;
       }
       if (listing.kind == ListingKind.formula) {
-        // It pays out a quarter of the way to the debt it aims for, or its
-        // controller does: what it has spare below it, less of its usual
-        // dividend above it. What it pays is cash, as its profit was.
+        // It pays its usual share of its profit, less a quarter of what it
+        // owes above the debt it aims for; what it keeps pays debt down or
+        // adds to its cash. Only a controller borrows to pay out more, a
+        // quarter of the way to the debt it sets. What it pays is cash, as
+        // its profit was.
         final target = (stock.yearProfit + profit).times(
           stock.debtLever ?? listing.debt,
         );
         if (target > Money.zero) {
           final gap = Money((target - stock.debt).cents ~/ 4);
-          if (gap > Money.zero) {
-            dividends += gap;
-          } else {
+          if (gap < Money.zero) {
             dividends -= -gap < dividends ? -gap : dividends;
+          } else if (stock.debtLever != null) {
+            dividends += gap;
           }
         }
         stock.debt += dividends;
@@ -440,13 +448,15 @@ final class StockMarketSystem implements TickSystem {
         }
       }
     }
+    market.portfolio.indexDividends.clear();
     for (final (e, exchange) in market.exchanges.indexed) {
-      final holding = market.holding(e, index: true);
-      if (holding == null || paid[e] <= Money.zero) continue;
       // An index unit's share of what its companies paid.
-      final perUnit = Money(
-        mulDivRound(paid[e].cents, 100, exchange.divisor.cents),
-      );
+      final perUnit = paid[e] > Money.zero
+          ? Money(mulDivRound(paid[e].cents, 100, exchange.divisor.cents))
+          : Money.zero;
+      market.portfolio.indexDividends.add(perUnit);
+      final holding = market.holding(e, index: true);
+      if (holding == null || perUnit <= Money.zero) continue;
       _payDividend(
         world,
         context,
@@ -554,6 +564,112 @@ final class StockMarketSystem implements TickSystem {
         ..level = Money(mulDivRound(sum, 100 * unit, exchange.divisor.cents));
     }
   }
+}
+
+/// Keeps the record of the player's own portfolio for the day. Its growth
+/// is time-weighted: what it was worth at yesterday's close, with what
+/// went in today, against what it is worth tonight, with what came out and
+/// the dividends paid. Orders fill at yesterday's prices, before today's
+/// move, so what goes in counts from the morning; what a sale or a bid
+/// pays counts as taken out at night. Each exchange's index grows with its
+/// dividends reinvested. A record is kept as the portfolio begins and at
+/// the end of each month.
+void _recordPortfolio(
+  WorldState world,
+  TickContext context,
+  StockMarket market,
+) {
+  final portfolio = market.portfolio;
+  final player = world.persons[world.player.index].partyRef;
+  var paidIn = portfolio.inKind;
+  var takenOut = Money.zero;
+  var dividends = Money.zero;
+  for (final entry in context.ledger.entries) {
+    if (entry.party != player) continue;
+    switch (entry.reason) {
+      case EntryReason.sharesBought || EntryReason.brokerage
+          when entry.credit == AccountKind.cash:
+        paidIn += entry.amount;
+      case EntryReason.sharesSold when entry.debit == AccountKind.cash:
+        takenOut += entry.amount;
+      case EntryReason.stockDividend when entry.debit == AccountKind.cash:
+        dividends += entry.amount;
+      default:
+    }
+  }
+  portfolio.inKind = Money.zero;
+  final value = sharesWorth(market, holdingOwner);
+  final morning = portfolio.value + paidIn;
+  if (portfolio.records.isEmpty && morning > Money.zero) {
+    portfolio.records.add(
+      PortfolioRecord(
+        day: Day(context.day.number - 1),
+        value: portfolio.value,
+        paidIn: Money.zero,
+        takenOut: Money.zero,
+        dividends: Money.zero,
+        growth: portfolio.growth,
+        indices: [...portfolio.indices],
+      ),
+    );
+  }
+  for (final (e, exchange) in market.exchanges.indexed) {
+    if (e >= portfolio.indices.length || exchange.previous <= Money.zero) {
+      continue;
+    }
+    final paid = e < portfolio.indexDividends.length
+        ? portfolio.indexDividends[e]
+        : Money.zero;
+    portfolio.indices[e] = _grown(
+      portfolio.indices[e],
+      exchange.level + paid,
+      exchange.previous,
+    );
+  }
+  portfolio.indexDividends.clear();
+  if (morning > Money.zero) {
+    portfolio.growth = _grown(
+      portfolio.growth,
+      value + takenOut + dividends,
+      morning,
+    );
+  }
+  portfolio
+    ..value = value
+    ..paidIn += paidIn
+    ..takenOut += takenOut
+    ..dividends += dividends;
+  if (portfolio.records.isNotEmpty &&
+      Day(context.day.number + 1).isFirstOfMonth) {
+    portfolio.records.add(
+      PortfolioRecord(
+        day: context.day,
+        value: value,
+        paidIn: portfolio.paidIn,
+        takenOut: portfolio.takenOut,
+        dividends: portfolio.dividends,
+        growth: portfolio.growth,
+        indices: [...portfolio.indices],
+      ),
+    );
+    portfolio
+      ..paidIn = Money.zero
+      ..takenOut = Money.zero
+      ..dividends = Money.zero;
+  }
+}
+
+/// [growth] times [after] over [before], both brought down in step while
+/// [before] is too large to divide by safely.
+int _grown(int growth, Money after, Money before) {
+  var top = after.cents;
+  var bottom = before.cents;
+  while (bottom > maxSafeInt ~/ 2 || top > maxSafeInt ~/ 2) {
+    top ~/= 1000;
+    bottom ~/= 1000;
+  }
+  if (bottom <= 0) return growth;
+  return mulDivRound(growth, top < 0 ? 0 : top, bottom);
 }
 
 /// Makes public each of the player's stakes that crossed a multiple of
@@ -862,6 +978,7 @@ void sellHolding(
     if (holding.declared > 0) market.released.add(holding);
   }
   var gain = proceeds - fee - cost;
+  market.portfolio.realised += gain;
   if (gain.isNegative) {
     market.gainsLoss -= gain;
     return;
@@ -1049,14 +1166,18 @@ Money listingMonthRevenue(WorldState world, ContentDb content, int i) {
             ) +
             _marginOf(stock.growthLever);
         // The sales it adds cost its sector's capital, paid at today's
-        // prices; sales it loses free what they tied up.
+        // prices; what sales it loses tied up is written off, not sold:
+        // plant built for them fetches next to nothing, and its price,
+        // set by its profit, never counted it.
         final volume = _volume(def, market, listing, stock);
         var invested = (volume - stock.volume).times(sector.capital);
         if (stock.assets + invested < Money.zero) invested = -stock.assets;
         stock
           ..assets += invested
-          ..debt += invested.times(macro.priceIndex)
           ..volume = volume;
+        if (invested > Money.zero) {
+          stock.debt += invested.times(macro.priceIndex);
+        }
         stock.margin +=
             (aim - stock.margin) * rules.managementPull +
             Fx.raw(
@@ -1298,12 +1419,21 @@ Money stockWorth(
   if (stock.results.isNotEmpty) {
     profit = Money((profit.cents + stock.results.last.profit.cents * 4) ~/ 2);
   }
+  // Cash one by formula has kept, beyond paying its debt off, is counted
+  // as cash: the interest it earns on it comes out of the profit first.
+  var kept = Money.zero;
   if (listing.kind == ListingKind.formula) {
     profit = Money(
       (profit.cents +
               _normalProfit(world, content, def, listing, stock).cents) ~/
           2,
     );
+    if (stock.debt < Money.zero) {
+      kept = -stock.debt;
+      final rate = content.taxesOf(listing.country)?.corporateRate ?? Fx.zero;
+      final interest = kept.times(world.macroOf(listing.country).policyRate);
+      profit -= interest - interest.times(rate);
+    }
   }
   var business = Money.zero;
   if (listing.kind == ListingKind.company && content.software != null) {
@@ -1333,9 +1463,9 @@ Money stockWorth(
   final floor = revenue.times(sector.floor);
   if (business < floor) business = floor;
   final cash = switch (listing.kind) {
-    // Its debt costs it interest, already out of its profit, and it keeps
-    // about as much as it aims for: taken off again, it was counted twice.
-    ListingKind.formula => Money.zero,
+    // Its debt costs it interest, already out of its profit: taken off
+    // again, it was counted twice.
+    ListingKind.formula => kept,
     ListingKind.chain => chainOf(content, economy, listing)?.cash ?? Money.zero,
     ListingKind.company => () {
       final accounts = world.companies[listing.link].accounts;
@@ -1714,6 +1844,8 @@ int listOwnCompany(
     ..cost = company.injected;
   market.holdings.add(held);
   company.injected = Money.zero;
+  // Its shares come into the player's portfolio at their price.
+  market.portfolio.inKind += stock.price.timesInt(shares);
   // Opening an index's divisor carries on from where it stood.
   stock.listed = false;
   joinExchange(def, market, i);

@@ -799,26 +799,35 @@ class RatioGrid extends StatelessWidget {
 /// Figures by row under a ruled header, the first column a label and the
 /// rest right-aligned numbers: a company's record year by year.
 class RecordTable extends StatelessWidget {
-  const RecordTable({super.key, required this.header, required this.rows});
+  const RecordTable({
+    super.key,
+    required this.header,
+    required this.rows,
+    this.colors,
+  });
 
   final List<String> header;
   final List<List<String>> rows;
+
+  /// Each cell's ink, by row then column, where it isn't the usual.
+  final List<List<Color?>>? colors;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final ledger = Ledger.of(context);
     final hairline = BorderSide(color: ledger.rule, width: 0.5);
-    Widget text(String value, int column, {bool head = false}) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Text(
-        value,
-        textAlign: column == 0 ? TextAlign.start : TextAlign.end,
-        style: head
-            ? theme.textTheme.labelSmall?.copyWith(color: ledger.muted)
-            : figures(theme.textTheme.bodySmall),
-      ),
-    );
+    Widget text(String value, int column, {bool head = false, Color? color}) =>
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Text(
+            value,
+            textAlign: column == 0 ? TextAlign.start : TextAlign.end,
+            style: head
+                ? theme.textTheme.labelSmall?.copyWith(color: ledger.muted)
+                : figures(theme.textTheme.bodySmall).copyWith(color: color),
+          ),
+        );
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
       child: Table(
@@ -833,10 +842,19 @@ class RecordTable extends StatelessWidget {
                 text(label, i, head: true),
             ],
           ),
-          for (final row in rows)
+          for (final (r, row) in rows.indexed)
             TableRow(
               decoration: BoxDecoration(border: Border(bottom: hairline)),
-              children: [for (final (i, value) in row.indexed) text(value, i)],
+              children: [
+                for (final (i, value) in row.indexed)
+                  text(
+                    value,
+                    i,
+                    color: colors != null && i < colors![r].length
+                        ? colors![r][i]
+                        : null,
+                  ),
+              ],
             ),
         ],
       ),

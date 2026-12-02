@@ -144,7 +144,7 @@ flutter test
 - [sales_desk_test.dart](../app/test/sales_desk_test.dart): a factory's
   size and enlarging, its sales desk, a bid and a contract's page.
 - [languages_test.dart](../app/test/languages_test.dart) also walks the
-  Market tab in each language: the exchanges, the portfolio, every sector,
+  Investments tab in each language: the exchanges, the portfolio, every sector,
   a bank's page and an order; and the takeover pages: a company the
   holding took over, its levers, a rival's bid, and Finance's listing.
 - [software_test.dart](../app/test/software_test.dart): the software pages,

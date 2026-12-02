@@ -292,6 +292,8 @@ export 'src/observation/stocks_view.dart'
         HolderView,
         HoldingView,
         meaningfulMultiple,
+        PortfolioRecordView,
+        PortfolioView,
         RaiderView,
         ShareLoanView,
         StockMarketView,
@@ -299,7 +301,14 @@ export 'src/observation/stocks_view.dart'
         StockYear;
 export 'src/systems/stocks.dart' show StockBooks;
 export 'src/state/stocks.dart'
-    show BidStatus, holdingOwner, isPlayers, isRaider, raiderOf, raiderOwner;
+    show
+        BidStatus,
+        growthUnit,
+        holdingOwner,
+        isPlayers,
+        isRaider,
+        raiderOf,
+        raiderOwner;
 export 'src/systems/events.dart';
 export 'src/systems/takeovers.dart' show freeFloatAccepting;
 export 'src/systems/national.dart' show offerDays;

@@ -23,7 +23,8 @@
 # flows, IO_YEAR), leaving everything else as it stands.
 # Market caps and shares left null (the game's own companies) are set from
 # their books when the game starts; `dart run tool/stock_caps.dart` in
-# packages/engine fills them in here.
+# packages/engine fills them in here. After a rebuild, run it with --formula
+# too, to price the companies by formula as the game values them.
 import json
 import math
 import os
@@ -510,10 +511,11 @@ def main():
                 earnings = sales * margin * (1 - TAX[country])
                 multiple = earnings_multiple(
                     float(sector['growth']) + own_growth, float(sector['risk']))
-                # As the game values it: the larger of its earnings' worth
-                # and its sales' floor, less its debt.
-                worth = max(earnings * multiple, sales * float(sector['floor'])) - earnings * debt
-                worth = max(worth, sales * float(sector['floor']) * 0.05)
+                # Roughly as the game values it: the larger of its earnings'
+                # worth and its sales' floor. The game takes no debt off, its
+                # interest being out of the profit already; `dart run
+                # tool/stock_caps.dart --formula` prices them exactly.
+                worth = max(earnings * multiple, sales * float(sector['floor']))
                 cap = worth * math.exp(rng.gauss(0, 0.15))
                 companies.append({
                     'ticker': ticker(stem + word, taken),
